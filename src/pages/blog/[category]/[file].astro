@@ -39,7 +39,13 @@ const olderPost =
 const newerPost = currentIndex > 0 ? categoryPosts[currentIndex - 1] : null;
 ---
 
-<BaseLayout title={post.data.title} description={post.data.description}>
+<BaseLayout
+  title={post.data.title}
+  description={post.data.description}
+  type="article"
+  publishedTime={post.data.date}
+  image={post.data.image || undefined}
+>
   <header>
     <a href={categoryHref(categoryId)} class="text-sm text-accent hover:text-accent-hover">
       {categoryTitle}

@@ -6,10 +6,37 @@ import Footer from '../components/Footer.astro';
 interface Props {
   title: string;
   description?: string;
+  /** Absolute or root-relative image URL for `og:image`. */
+  image?: string;
+  /** Open Graph type; blog posts pass `article`. */
+  type?: 'website' | 'article';
+  /** ISO `article:published_time` when set (blog posts). */
+  publishedTime?: Date;
 }
 
-const { title, description = '웅덩이 — wjlee611의 포트폴리오와 블로그' } = Astro.props;
+const {
+  title,
+  description = '웅덩이 — wjlee611의 블로그',
+  image = '/images/icon_circle.png',
+  type = 'website',
+  publishedTime,
+} = Astro.props;
+
 const pageTitle = title === '웅덩이' ? '웅덩이' : `${title} | 웅덩이`;
+
+// Canonical URL, derived from the current route path: strip build artifacts
+// (`.html` suffix, trailing `/index`, trailing `/`) so the URL matches the
+// live site, e.g. /blog/flutter/lerp (no extension, no trailing slash).
+let canonicalPath = Astro.url.pathname;
+canonicalPath = canonicalPath.replace(/\.html$/, '');
+canonicalPath = canonicalPath.replace(/\/index$/, '');
+if (canonicalPath.length > 1) canonicalPath = canonicalPath.replace(/\/$/, '');
+if (canonicalPath === '') canonicalPath = '/';
+const canonical = new URL(canonicalPath, Astro.site).href;
+
+const ogImage = /^https?:\/\//.test(image)
+  ? image
+  : new URL(image, Astro.site).href;
 ---
 
 <!doctype html>
@@ -32,6 +59,37 @@ const pageTitle = title === '웅덩이' ? '웅덩이' : `${title} | 웅덩이`;
     <meta name="description" content={description} />
     <meta name="theme-color" content="#009c39" />
     <link rel="icon" href="/favicon.ico" />
+
+    <!-- SEO / Open Graph / Twitter -->
+    <link rel="canonical" href={canonical} />
+    <meta property="og:type" content={type} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:site_name" content="웅덩이" />
+    <meta property="og:locale" content="ko_KR" />
+    <meta property="og:image" content={ogImage} />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    {
+      publishedTime && (
+        <meta property="article:published_time" content={publishedTime.toISOString()} />
+      )
+    }
+
+    <!-- Verbatim from the legacy _document.tsx -->
+    <meta name="apple-mobile-web-app-title" content="웅덩이" />
+    <meta name="application-name" content="웅덩이" />
+    <meta name="google-site-verification" content="vhQ9DaDdUJcSBHKI_U6tAtE61zwz2i2pLQXyZ62GRLk" />
+    <meta name="naver-site-verification" content="07764cc1a8eda55b4bdf78cf846d6811d042b9ee" />
+
+    <link
+      rel="alternate"
+      type="application/rss+xml"
+      title="웅덩이"
+      href="/rss.xml"
+    />
     <slot name="head" />
   </head>
   <body class="min-h-dvh flex flex-col bg-bg text-fg">

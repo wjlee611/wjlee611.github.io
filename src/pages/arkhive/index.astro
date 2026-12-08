@@ -1,0 +1,56 @@
+---
+import { getCollection } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+
+// Landing page for the Arkhive service. The summary sentence is the first
+// paragraph of the Arkhive project entry (src/content/projects/arkhive.mdx);
+// the GitHub / Google Play links are the ones published there.
+const projects = await getCollection('projects');
+const arkhive = projects.find((project) => project.data.name === 'Arkhive');
+const summary =
+  (arkhive?.body ?? '')
+    .split(/\r?\n\s*\r?\n/)
+    .map((paragraph) => paragraph.trim())
+    .find((paragraph) => paragraph.length > 0 && !paragraph.startsWith('<')) ??
+  '';
+
+const links = [
+  { label: '개인정보처리방침', href: '/arkhive/privacy', external: false },
+  { label: '베타 테스트', href: '/arkhive/beta', external: false },
+  {
+    label: 'Github',
+    href: 'https://github.com/wjlee611/arkhive',
+    external: true,
+  },
+  {
+    label: 'Google Play Store',
+    href: 'https://play.google.com/store/apps/details?id=com.gmail.wjlee611.arkhive',
+    external: true,
+  },
+];
+---
+
+<BaseLayout title="Arkhive">
+  <div class="flex flex-col items-center py-16 text-center">
+    <img src="/images/icon_circle.png" alt="Arkhive" width={96} height={96} />
+    <h1 class="mt-6 text-3xl font-bold">Arkhive</h1>
+    {summary && <p class="mt-4 text-muted">{summary}</p>}
+    <ul class="mt-8 flex flex-col items-center gap-4">
+      {
+        links.map((link) => (
+          <li>
+            <a
+              href={link.href}
+              class="text-accent hover:text-accent-hover"
+              target={link.external ? '_blank' : undefined}
+              rel={link.external ? 'noopener' : undefined}
+            >
+              {link.label}
+              {link.external && ' ↗'}
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+  </div>
+</BaseLayout>

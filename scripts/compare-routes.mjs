@@ -9,7 +9,7 @@
 //   4. Links   — every root-absolute href="/..." (not "//") in dist resolves
 //                to dist/index.html, dist/<path>.html, or dist/<path>; build
 //                assets (/_astro/) and existing files with an extension are
-//                skipped. Warning only — does not affect the exit code.
+//                skipped. Affects the exit code.
 //
 // Usage:
 //   node scripts/compare-routes.mjs          # page-check every baseline html
@@ -18,8 +18,8 @@
 //
 // Final line is exactly:
 //   MISSING_PAGES=<n> ANCHOR_MISSING=<n> ANCHOR_EXTRA=<n> BROKEN_IMAGES=<n> BROKEN_LINKS=<n>
-// Exits 1 when MISSING_PAGES, ANCHOR_MISSING, or BROKEN_IMAGES is non-zero
-// (ANCHOR_EXTRA and BROKEN_LINKS are warnings only).
+// Exits 1 when MISSING_PAGES, ANCHOR_MISSING, BROKEN_IMAGES, or BROKEN_LINKS
+// is non-zero (ANCHOR_EXTRA is a warning only).
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -197,4 +197,4 @@ for (const htmlFile of walkHtml(distDir)) {
 console.log(
   `MISSING_PAGES=${missingPages} ANCHOR_MISSING=${anchorMissing} ANCHOR_EXTRA=${anchorExtra} BROKEN_IMAGES=${brokenImages} BROKEN_LINKS=${brokenLinks}`,
 );
-process.exit(missingPages || anchorMissing || brokenImages ? 1 : 0);
+process.exit(missingPages || anchorMissing || brokenImages || brokenLinks ? 1 : 0);
