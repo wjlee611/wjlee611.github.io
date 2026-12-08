@@ -1,0 +1,38 @@
+---
+import ThemeToggle from './ThemeToggle.astro';
+
+const pathname = Astro.url.pathname;
+
+const links = [
+  { href: '/', label: 'Portfolio' },
+  { href: '/blog', label: 'Blog' },
+  { href: '/arkhive', label: 'Arkhive' },
+];
+
+const isActive = (href: string) => {
+  if (href === '/') return pathname === '/';
+  return pathname.startsWith(href);
+};
+---
+
+<header
+  class="sticky top-0 z-50 border-b border-border bg-[color-mix(in_oklab,var(--bg)_85%,transparent)] backdrop-blur"
+>
+  <div class="mx-auto flex h-14 max-w-content items-center justify-between px-5">
+    <a href="/" class="font-semibold">웅덩이</a>
+    <nav class="flex items-center gap-4 text-sm">
+      {
+        links.map((link) => (
+          <a
+            href={link.href}
+            aria-current={isActive(link.href) ? 'page' : undefined}
+            class={isActive(link.href) ? 'text-fg font-medium' : 'text-muted hover:text-fg'}
+          >
+            {link.label}
+          </a>
+        ))
+      }
+      <ThemeToggle />
+    </nav>
+  </div>
+</header>

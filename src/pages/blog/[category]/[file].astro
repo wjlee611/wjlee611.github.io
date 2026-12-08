@@ -1,7 +1,7 @@
 ---
 import { getCollection, render } from 'astro:content';
 import YT from '../../../components/YT.astro';
-import '../../../styles/global.css';
+import BaseLayout from '../../../layouts/BaseLayout.astro';
 import 'katex/dist/katex.min.css';
 
 export async function getStaticPaths() {
@@ -16,18 +16,12 @@ const { post } = Astro.props;
 const { Content } = await render(post);
 ---
 
-<html lang="ko">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{post.data.title}</title>
-  </head>
-  <body>
-    <article class="prose dark:prose-invert mx-auto max-w-prose px-4 py-8">
-      <header>
-        <p class="text-3xl font-bold">{post.data.title}</p>
-      </header>
-      <Content components={{ YT }} />
-    </article>
-  </body>
-</html>
+<BaseLayout title={post.data.title} description={post.data.description}>
+  <article class="prose max-w-none">
+    <header>
+      <p class="text-3xl font-bold">{post.data.title}</p>
+      {post.data.description && <p class="text-muted">{post.data.description}</p>}
+    </header>
+    <Content components={{ YT }} />
+  </article>
+</BaseLayout>

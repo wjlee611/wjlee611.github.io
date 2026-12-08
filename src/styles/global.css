@@ -1,3 +1,206 @@
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
 @custom-variant dark (&:where(.dark, .dark *));
+
+/* Fonts */
+@import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
+@import "@fontsource-variable/jetbrains-mono";
+
+/* Design tokens */
+:root {
+  --bg: #ffffff;
+  --surface: #f6f7f8;
+  --fg: #1a1c1e;
+  --muted: #6b7178;
+  --border: #e4e6e9;
+  --accent: #009c39;
+  --accent-hover: #007a2d;
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #111314;
+  --surface: #1a1d1f;
+  --fg: #e6e8ea;
+  --muted: #9aa1a8;
+  --border: #2a2e31;
+  --accent: #3ccf6e;
+  --accent-hover: #6ee391;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+}
+
+@theme {
+  --font-sans:
+    "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --container-content: 42.5rem; /* 680px → max-w-content */
+}
+
+@view-transition {
+  navigation: auto;
+}
+
+html {
+  background: var(--bg);
+  color: var(--fg);
+}
+
+body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---------------------------------------------------------------------------
+ * Prose (markdown) — the @tailwindcss/typography plugin variables are remapped
+ * onto the design tokens, so light/dark switch automatically and
+ * `dark:prose-invert` is not needed.
+ * ------------------------------------------------------------------------- */
+.prose {
+  --tw-prose-body: var(--fg);
+  --tw-prose-headings: var(--fg);
+  --tw-prose-links: var(--accent);
+  --tw-prose-bold: var(--fg);
+  --tw-prose-code: var(--fg);
+  --tw-prose-quotes: var(--muted);
+  --tw-prose-quote-borders: var(--border);
+  --tw-prose-captions: var(--muted);
+  --tw-prose-hr: var(--border);
+  --tw-prose-th-borders: var(--border);
+  --tw-prose-td-borders: var(--border);
+  --tw-prose-bullets: var(--muted);
+  --tw-prose-counters: var(--muted);
+}
+
+.prose a:not(.anchor) {
+  text-underline-offset: 3px;
+}
+
+.prose a:not(.anchor):hover {
+  color: var(--accent-hover);
+}
+
+/* Inline code: quiet chip instead of the plugin's backticks */
+.prose :not(pre) > code {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.1em 0.35em;
+  font-size: 0.875em;
+  font-weight: 400;
+  font-family: var(--font-mono);
+  color: var(--fg);
+}
+
+.prose :not(pre) > code::before,
+.prose :not(pre) > code::after {
+  content: none;
+}
+
+/* Heading anchors injected by rehype-autolink-headings */
+.prose :is(h1, h2, h3, h4, h5, h6) {
+  position: relative;
+  scroll-margin-top: 5rem;
+}
+
+.prose .anchor {
+  position: absolute;
+  margin-left: -1.1em;
+  color: var(--muted);
+  text-decoration: none;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.prose .anchor .icon-link::before {
+  content: "#";
+}
+
+.prose :is(h1, h2, h3, h4, h5, h6):hover .anchor,
+.prose .anchor:focus {
+  opacity: 1;
+}
+
+/* Images */
+.prose img {
+  max-width: 100%;
+  border-radius: 6px;
+  display: block;
+  margin-inline: auto;
+}
+
+/* KaTeX display math may overflow wide viewports */
+.prose .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-block: 0.25rem;
+}
+
+/* ---------------------------------------------------------------------------
+ * Callouts — posts contain plain HTML elements <tip>, <notice>, <warning>.
+ * ------------------------------------------------------------------------- */
+.prose :is(tip, notice, warning) {
+  display: block;
+  margin: 1.25rem 0;
+  padding: 0.75rem 1rem 0.75rem 2.75rem;
+  border-left: 3px solid var(--c);
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--c) 10%, transparent);
+  position: relative;
+}
+
+.prose tip {
+  --c: var(--accent);
+}
+
+.prose notice {
+  --c: #d97706;
+}
+
+.prose warning {
+  --c: #dc2626;
+}
+
+.dark .prose notice {
+  --c: #f59e0b;
+}
+
+.dark .prose warning {
+  --c: #f87171;
+}
+
+.prose :is(tip, notice, warning)::before {
+  content: "";
+  position: absolute;
+  left: 0.85rem;
+  top: 0.95rem;
+  width: 1.15rem;
+  height: 1.15rem;
+  background-color: var(--c);
+  mask: url(/svgs/svg_tip.svg) center / contain no-repeat;
+}
+
+.prose :is(notice)::before {
+  mask: url(/svgs/svg_notice.svg) center / contain no-repeat;
+}
+
+.prose :is(warning)::before {
+  mask: url(/svgs/svg_warning.svg) center / contain no-repeat;
+}
+
+.prose :is(tip, notice, warning) > p {
+  margin: 0;
+}
+
+.prose :is(tip, notice, warning) > * + * {
+  margin-top: 0.5rem;
+}

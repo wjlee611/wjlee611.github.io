@@ -20,6 +20,16 @@ export default defineConfig({
     expressiveCode({
       plugins: [pluginLineNumbers()],
       defaultProps: { showLineNumbers: false },
+      // Code blocks follow the site's `.dark` class instead of the OS setting.
+      themes: ['github-light', 'github-dark'],
+      useDarkModeMediaQuery: false,
+      themeCssSelector: (theme) => (theme.type === 'dark' ? '.dark' : ':root:not(.dark)'),
+      styleOverrides: {
+        codeFontFamily: 'var(--font-mono)',
+        codeFontSize: '0.875rem',
+        borderRadius: '6px',
+        borderColor: 'var(--border)',
+      },
     }),
     mdx(),
     svelte(),
