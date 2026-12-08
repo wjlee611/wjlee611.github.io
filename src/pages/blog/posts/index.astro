@@ -1,0 +1,43 @@
+---
+import dayjs from 'dayjs';
+import utc from 'dayjs/plugin/utc';
+import PostCard from '../../../components/PostCard.astro';
+import { getCategories, getPosts } from '../../../lib/posts';
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+
+dayjs.extend(utc);
+
+const [posts, categories] = await Promise.all([getPosts(), getCategories()]);
+const categoryTitles = new Map(categories.map((c) => [c.id, c.data.title]));
+
+// Group by UTC year, newest year first.
+const postsByYear = new Map<string, typeof posts>();
+for (const post of posts) {
+  const year = dayjs(post.data.date).utc().format('YYYY');
+  const bucket = postsByYear.get(year);
+  if (bucket) bucket.push(post);
+  else postsByYear.set(year, [post]);
+}
+const years = [...postsByYear.keys()].sort().reverse();
+---
+
+<BaseLayout title="전체 글">
+  <h1 class="text-2xl font-bold">전체 글</h1>
+  <p class="mt-2 text-sm text-muted">총 {posts.length}개의 글</p>
+
+  {
+    years.map((year) => (
+      <section class="mt-10">
+        <h2 class="text-lg font-semibold">{year}</h2>
+        <div class="mt-1 divide-y divide-border">
+          {postsByYear.get(year)!.map((post) => (
+            <PostCard
+              post={post}
+              categoryTitle={categoryTitles.get(post.id.split('/')[0])}
+            />
+          ))}
+        </div>
+      </section>
+    ))
+  }
+</BaseLayout>

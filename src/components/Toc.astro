@@ -1,0 +1,55 @@
+---
+import type { MarkdownHeading } from 'astro';
+
+interface Props {
+  headings: MarkdownHeading[];
+}
+
+const { headings } = Astro.props;
+
+// Only h1–h3 make it into the TOC; indent is relative to the shallowest one.
+const filtered = headings.filter((heading) => heading.depth <= 3);
+const minDepth =
+  filtered.length > 0 ? Math.min(...filtered.map((heading) => heading.depth)) : 1;
+
+const linkClass =
+  'block py-1 text-muted hover:text-accent aria-[current=true]:text-accent';
+const indent = (depth: number) => `padding-left: ${(depth - minDepth) * 0.75}rem`;
+---
+
+{
+  filtered.length >= 2 && (
+    <>
+      {/* Wide screens: fixed in the right gutter next to the 680px column. */}
+      <nav
+        aria-label="목차"
+        class="hidden xl:block fixed top-24 w-56 max-h-[calc(100dvh-8rem)] overflow-y-auto text-sm left-[calc(50%+23rem)]"
+      >
+        <p class="text-sm font-medium uppercase tracking-wide text-muted">목차</p>
+        <ul class="mt-2">
+          {filtered.map((heading) => (
+            <li style={indent(heading.depth)}>
+              <a href={`#${heading.slug}`} data-toc-link class={linkClass}>
+                {heading.text}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
+      {/* Below xl: collapsible TOC above the article. */}
+      <details class="xl:hidden mt-8">
+        <summary class="cursor-pointer text-sm font-medium text-muted">목차</summary>
+        <ul class="mt-2">
+          {filtered.map((heading) => (
+            <li style={indent(heading.depth)}>
+              <a href={`#${heading.slug}`} data-toc-link class={linkClass}>
+                {heading.text}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </details>
+    </>
+  )
+}

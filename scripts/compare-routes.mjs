@@ -6,6 +6,10 @@
 //   2. Anchors — heading ids (h1–h6) match, as sets, on blog post pages.
 //   3. Images  — every root-absolute <img src="/..."> in dist resolves to a
 //                real file under dist/.
+//   4. Links   — every root-absolute href="/..." (not "//") in dist resolves
+//                to dist/index.html, dist/<path>.html, or dist/<path>; build
+//                assets (/_astro/) and existing files with an extension are
+//                skipped. Warning only — does not affect the exit code.
 //
 // Usage:
 //   node scripts/compare-routes.mjs          # page-check every baseline html
@@ -13,9 +17,9 @@
 //                                             # ^blog/<category>/<file>.html$
 //
 // Final line is exactly:
-//   MISSING_PAGES=<n> ANCHOR_MISSING=<n> ANCHOR_EXTRA=<n> BROKEN_IMAGES=<n>
+//   MISSING_PAGES=<n> ANCHOR_MISSING=<n> ANCHOR_EXTRA=<n> BROKEN_IMAGES=<n> BROKEN_LINKS=<n>
 // Exits 1 when MISSING_PAGES, ANCHOR_MISSING, or BROKEN_IMAGES is non-zero
-// (ANCHOR_EXTRA is a warning only).
+// (ANCHOR_EXTRA and BROKEN_LINKS are warnings only).
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -148,8 +152,49 @@ for (const htmlFile of walkHtml(distDir)) {
   }
 }
 
+// --- 4. link check (every dist/**/*.html) ----------------------------------
+const HREF_RE = /\bhref=(?:"([^"]*)"|'([^']*)')/gi;
+let brokenLinks = 0;
+for (const htmlFile of walkHtml(distDir)) {
+  const html = fs.readFileSync(htmlFile, 'utf8');
+  const relPage = path.relative(distDir, htmlFile).replace(/\\/g, '/');
+  let m;
+  HREF_RE.lastIndex = 0;
+  while ((m = HREF_RE.exec(html)) !== null) {
+    const raw = m[1] ?? m[2];
+    if (!raw || !raw.startsWith('/') || raw.startsWith('//')) continue;
+    if (raw.startsWith('/_astro/')) continue; // build assets
+    const stripped = raw.split(/[?#]/)[0];
+    let decoded;
+    try {
+      decoded = decodeURI(stripped);
+    } catch {
+      decoded = stripped;
+    }
+    const relTarget = decoded.replace(/^\//, '');
+    if (relTarget === '') {
+      if (!fs.existsSync(path.join(distDir, 'index.html'))) {
+        console.log(`BROKEN LINK in ${relPage}: ${raw}`);
+        brokenLinks++;
+      }
+      continue;
+    }
+    // Assets with a file extension that exist are not pages.
+    if (path.extname(relTarget) && fs.existsSync(path.join(distDir, relTarget))) {
+      continue;
+    }
+    const exists =
+      fs.existsSync(path.join(distDir, `${relTarget}.html`)) ||
+      fs.existsSync(path.join(distDir, relTarget));
+    if (!exists) {
+      console.log(`BROKEN LINK in ${relPage}: ${raw}`);
+      brokenLinks++;
+    }
+  }
+}
+
 // --- summary ---------------------------------------------------------------
 console.log(
-  `MISSING_PAGES=${missingPages} ANCHOR_MISSING=${anchorMissing} ANCHOR_EXTRA=${anchorExtra} BROKEN_IMAGES=${brokenImages}`,
+  `MISSING_PAGES=${missingPages} ANCHOR_MISSING=${anchorMissing} ANCHOR_EXTRA=${anchorExtra} BROKEN_IMAGES=${brokenImages} BROKEN_LINKS=${brokenLinks}`,
 );
 process.exit(missingPages || anchorMissing || brokenImages ? 1 : 0);

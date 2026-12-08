@@ -1,0 +1,45 @@
+---
+import { categoryHref, formatDate, postHref, readingMinutes } from '../lib/posts';
+
+interface Props {
+  post: {
+    id: string;
+    body?: string;
+    data: {
+      title: string;
+      description: string;
+      date: Date;
+    };
+  };
+  categoryTitle?: string;
+}
+
+const { post, categoryTitle } = Astro.props;
+const categoryId = post.id.split('/')[0];
+---
+
+<article class="py-4">
+  <h3 class="font-medium">
+    <a href={postHref(post)} class="hover:text-accent">
+      {post.data.title}
+    </a>
+  </h3>
+  {post.data.description && (
+    <p class="mt-1 line-clamp-2 text-sm text-muted">{post.data.description}</p>
+  )}
+  <p class="mt-2 text-xs text-muted">
+    {formatDate(post.data.date)}
+    {
+      categoryTitle && (
+        <>
+          {' · '}
+          <a href={categoryHref(categoryId)} class="hover:text-accent">
+            {categoryTitle}
+          </a>
+        </>
+      )
+    }
+    {' · '}
+    {readingMinutes(post.body ?? '')}분
+  </p>
+</article>

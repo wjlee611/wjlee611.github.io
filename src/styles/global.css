@@ -53,6 +53,7 @@
 html {
   background: var(--bg);
   color: var(--fg);
+  scrollbar-gutter: stable;
 }
 
 body {
