@@ -87,12 +87,25 @@
   navigation: auto;
 }
 
-/* Cross-document navigation: the persistent chrome (header, frame rails,
- * scene) gets its own view-transition-name, so only the page content takes
- * part in the root crossfade. The old snapshots of the chrome stay visible
+/* Cross-document navigation: every persistent region gets its own
+ * view-transition-name, and the group stacking order follows the live paint
+ * order: root (page background) → scene → page (content panel) →
+ * site-footer → frame → site-header. Named groups stack ABOVE the root
+ * snapshot, so the scene must not share the root snapshot with the opaque
+ * content panel (that ordering painted the shape on top of the page
+ * content mid-transition). The old snapshots of the chrome stay visible
  * underneath the new ones until the transition ends (no animation on them,
- * no group animation), so the header, frame and background never flash
- * blank while the next page is still drawing. */
+ * no group animation), so nothing flashes blank while the next page is
+ * still drawing; scene.ts additionally holds the old scene snapshot until
+ * the new canvas has painted its first frame. */
+main {
+  view-transition-name: page;
+}
+
+.site-footer {
+  view-transition-name: site-footer;
+}
+
 .site-header {
   view-transition-name: site-header;
 }
@@ -102,25 +115,37 @@
 }
 
 /* .scene already carries `view-transition-name: scene`. */
-::view-transition-old(site-header),
-::view-transition-new(site-header),
+
+/* Group order follows paint order: root (page background) → scene → page
+ * (content panel) → site-footer → frame → site-header, i.e. the same
+ * stacking as the live page. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none; /* background is identical on every page: swap instantly */
+}
+
+::view-transition-old(scene),
+::view-transition-new(scene),
 ::view-transition-old(frame),
 ::view-transition-new(frame),
-::view-transition-old(scene),
-::view-transition-new(scene) {
+::view-transition-old(site-header),
+::view-transition-new(site-header),
+::view-transition-old(site-footer),
+::view-transition-new(site-footer) {
   animation: none;
 }
 
-::view-transition-group(site-header),
+::view-transition-group(scene),
 ::view-transition-group(frame),
-::view-transition-group(scene) {
+::view-transition-group(site-header),
+::view-transition-group(site-footer),
+::view-transition-group(page) {
   animation-duration: 0s;
 }
 
-/* Root crossfade: the page content fades in/out quickly. */
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation-duration: 150ms;
+::view-transition-old(page),
+::view-transition-new(page) {
+  animation-duration: 150ms; /* only the content crossfades */
 }
 
 @media (prefers-reduced-motion: reduce) {

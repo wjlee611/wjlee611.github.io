@@ -110,6 +110,32 @@ let pointerX = 0;
 let pointerY = 0;
 let pointerSeen = false;
 
+// --- cross-document handoff -----------------------------------------------------
+
+/** sessionStorage key carrying the leaving page's scene state. */
+const HANDOFF_KEY = 'scene-handoff';
+/** A handoff at least this old is ignored (the navigation did not complete). */
+const HANDOFF_MAX_AGE_MS = 2000;
+
+interface SavedScene {
+  m: number;
+  R: number;
+  cx: number;
+  cy: number;
+  state: SceneState;
+  vw: number;
+  vh: number;
+  t: number;
+}
+
+/** True while the `data-scene` attribute write is deferred, so a pending
+ * handoff state switch is not overwritten by `applyState`. */
+let stateAttrDeferred = false;
+/** Set once a usable handoff has been applied (debug log). */
+let handoffUsed = false;
+/** `document.prerendering` at init time (debug log). */
+let prerenderedAtInit = false;
+
 // --- state helpers -------------------------------------------------------------
 
 function computeEffective(): SceneState {
@@ -163,10 +189,13 @@ function snapToTargets() {
   cur.cy = targets.cy;
 }
 
-/** Recompute the effective state, write it to `<html data-scene>`, resize. */
+/** Recompute the effective state, write it to `<html data-scene>`, resize.
+ * While a handoff state switch is pending (`stateAttrDeferred`), the
+ * attribute write is skipped so the CSS filter/opacity transition can run
+ * from the old state to the new one (see `applySceneHandoff`). */
 function applyState(snap: boolean) {
   currentState = computeEffective();
-  document.documentElement.dataset.scene = currentState;
+  if (!stateAttrDeferred) document.documentElement.dataset.scene = currentState;
   targets = stateTargets(currentState);
   if (snap || reduced) snapToTargets();
   resizeCanvas();
@@ -420,6 +449,128 @@ function handleResize() {
   }
 }
 
+// --- cross-document handoff: save / read / apply ---------------------------------
+
+/** Write the current scene state for the next page's `initScene`, so the
+ * destination can glide the shape in from here instead of snapping. */
+function saveHandoff() {
+  try {
+    sessionStorage.setItem(
+      HANDOFF_KEY,
+      JSON.stringify({
+        m: cur.m,
+        R: cur.R,
+        cx: cur.cx,
+        cy: cur.cy,
+        state: currentState,
+        vw: window.innerWidth,
+        vh: window.innerHeight,
+        t: Date.now(),
+      }),
+    );
+  } catch {}
+}
+
+/** Read and REMOVE the handoff written by the leaving page. Returns null
+ * when absent, malformed, stale (the navigation did not complete), from a
+ * different viewport size, or unusable (reduced motion / forced state). */
+function readHandoff(): SavedScene | null {
+  let raw: string | null = null;
+  try {
+    raw = sessionStorage.getItem(HANDOFF_KEY);
+    sessionStorage.removeItem(HANDOFF_KEY);
+  } catch {
+    return null;
+  }
+  if (!raw) return null;
+  let saved: SavedScene;
+  try {
+    saved = JSON.parse(raw) as SavedScene;
+  } catch {
+    return null;
+  }
+  if (
+    typeof saved.m !== 'number' ||
+    typeof saved.R !== 'number' ||
+    typeof saved.cx !== 'number' ||
+    typeof saved.cy !== 'number' ||
+    typeof saved.t !== 'number' ||
+    (saved.state !== 'ambient' && saved.state !== 'portfolio' && saved.state !== 'focus')
+  ) {
+    return null;
+  }
+  if (Date.now() - saved.t >= HANDOFF_MAX_AGE_MS) return null;
+  if (saved.vw !== window.innerWidth || saved.vh !== window.innerHeight) return null;
+  if (reduced || forcedState) return null;
+  return saved;
+}
+
+/** Apply a usable handoff: start the shape at the old page's values (the
+ * targets stay the new page's, so the lerp in `loop()` glides it across)
+ * and run the CSS filter/opacity transition from the old state to the new
+ * one by showing the old `data-scene` first and switching two frames later. */
+function applySceneHandoff() {
+  const saved = readHandoff();
+  if (!saved) return;
+  handoffUsed = true;
+  if (saved.state !== currentState) {
+    document.documentElement.dataset.scene = saved.state;
+    stateAttrDeferred = true;
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        stateAttrDeferred = false;
+        document.documentElement.dataset.scene = currentState;
+      }),
+    );
+  }
+  cur.m = saved.m;
+  cur.R = saved.R;
+  cur.cx = saved.cx;
+  cur.cy = saved.cy;
+}
+
+// --- first-frame marker + debug log -----------------------------------------------
+
+/** Append this page's view-transition timings to `sessionStorage['vtlog']`
+ * (last 20 entries). No-op unless the inline script in BaseLayout created
+ * `window.__vtlog` (only when `localStorage.vtdebug` is set). */
+function writeVtLog() {
+  const log = window.__vtlog;
+  if (!log) return;
+  try {
+    log.firstDrawAt = Math.round(performance.now());
+    log.handoff = handoffUsed;
+    log.prerendered = prerenderedAtInit;
+    let entries: unknown[] = [];
+    try {
+      const raw = sessionStorage.getItem('vtlog');
+      if (raw) {
+        const parsed: unknown = JSON.parse(raw);
+        if (Array.isArray(parsed)) entries = parsed;
+      }
+    } catch {}
+    entries.push(log);
+    if (entries.length > 20) entries = entries.slice(entries.length - 20);
+    sessionStorage.setItem('vtlog', JSON.stringify(entries));
+  } catch {}
+}
+
+/** Called right after the FIRST `draw()` of a page: tells the BaseLayout
+ * hold script that the new canvas has painted (it can release the old scene
+ * snapshot) and records the debug log entry. */
+function markDrawn() {
+  window.__sceneDrawn = true;
+  const hold = window.__sceneHold;
+  if (hold) {
+    try {
+      hold.finish();
+    } catch {}
+    const log = window.__vtlog;
+    if (log) log.holdFinishedAt = Math.round(performance.now());
+  }
+  writeVtLog();
+}
+
 // --- init -------------------------------------------------------------------------------
 
 export function initScene(el: HTMLCanvasElement) {
@@ -446,10 +597,44 @@ export function initScene(el: HTMLCanvasElement) {
   cssW = canvas.clientWidth || window.innerWidth;
   cssH = canvas.clientHeight || window.innerHeight;
   staticT = Date.now();
+  prerenderedAtInit = document.prerendering === true;
   // `applyState` snaps to targets, resizes the canvas, and (under reduced
   // motion) draws the one static frame.
   applyState(true);
-  if (!reduced) startLoop();
+
+  if (prerenderedAtInit) {
+    // Speculation Rules prerender: the document is hidden and rAF is
+    // paused, so defer the handoff read and the first draw until the
+    // document becomes visible — the first visible frame must use the
+    // current time and the handed-over state.
+    window.addEventListener(
+      'prerenderingchange',
+      () => {
+        applySceneHandoff();
+        draw();
+        markDrawn();
+        if (!reduced) startLoop();
+      },
+      { once: true },
+    );
+  } else {
+    // Cross-document navigation handoff: start the shape at the old page's
+    // values so the lerp in `loop()` glides it to this page's targets.
+    applySceneHandoff();
+    // Draw the first frame synchronously: the view transition may end
+    // before the first rAF fires (module scripts can run after first
+    // render), and the hold script in BaseLayout keeps the old scene
+    // snapshot visible until `markDrawn()` sets `window.__sceneDrawn`.
+    draw();
+    markDrawn();
+    if (!reduced) startLoop();
+  }
+
+  // Cross-document handoff: save the scene state while leaving, so the
+  // destination page can glide the shape in from here (`pagehide` covers
+  // navigations where `pageswap` does not fire).
+  window.addEventListener('pageswap', saveHandoff);
+  window.addEventListener('pagehide', saveHandoff);
 
   // Focus requests from other pages, without importing this module.
   window.addEventListener('scene:focus', (event) => {

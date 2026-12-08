@@ -58,6 +58,51 @@ const ogImage = /^https?:\/\//.test(image)
           const dark = s ? s === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
           document.documentElement.classList.toggle('dark', dark);
         } catch {}
+        // View-transition scene hold: the new page's canvas stays empty
+        // until scene.ts runs its first frame (module scripts can run after
+        // first render; prerendered pages have rAF paused), so when the
+        // transition becomes ready and nothing has drawn yet, keep the old
+        // page's scene snapshot visible with a no-op pseudo-element
+        // animation. scene.ts calls `__sceneHold.finish()` right after its
+        // first draw (and sets `__sceneDrawn`). This runs during parse,
+        // before first render — a module script may be too late for
+        // `pagereveal`. Debug timings go to `window.__vtlog` only when
+        // `localStorage.vtdebug` is set (collected by scene.ts).
+        try {
+          if (localStorage.getItem('vtdebug')) {
+            window.__vtlog = {
+              path: location.pathname,
+              vt: false,
+              readyAt: null,
+              holdCreated: false,
+              firstDrawAt: null,
+              holdFinishedAt: null,
+              handoff: false,
+              prerendered: false,
+            };
+          }
+          addEventListener(
+            'pagereveal',
+            (e) => {
+              const log = window.__vtlog;
+              if (log) log.vt = !!e.viewTransition;
+              const vt = e.viewTransition;
+              if (!vt) return;
+              vt.ready
+                .then(() => {
+                  if (log) log.readyAt = Math.round(performance.now());
+                  if (window.__sceneDrawn) return; // new canvas already painted
+                  window.__sceneHold = document.documentElement.animate(
+                    [{ opacity: 1 }, { opacity: 1 }],
+                    { duration: 600, pseudoElement: '::view-transition-old(scene)' },
+                  );
+                  if (log) log.holdCreated = true;
+                })
+                .catch(() => {});
+            },
+            { once: true },
+          );
+        } catch {}
       })();
     </script>
     <meta charset="utf-8" />
