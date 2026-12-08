@@ -1,5 +1,7 @@
 ﻿---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import Divider from '../components/Divider.astro';
+import SectionLabel from '../components/SectionLabel.astro';
 import { getCollection, render } from 'astro:content';
 import { contributes } from '../data/contributes';
 import { history } from '../data/history';
@@ -14,14 +16,13 @@ const projectItems = await Promise.all(
     return { project, Content };
   }),
 );
-
-const sectionLabel = 'text-sm font-medium uppercase tracking-wide text-muted';
 ---
 
 <BaseLayout title="웅덩이" scene="portfolio">
   <!-- intro (old page: "Hello world!" + PortfolioTitle) -->
   <section id="intro" data-reveal class="py-12">
-    <h1 class="text-2xl font-bold">Hello world!</h1>
+    <SectionLabel index={1} label="INTRO" data-section-label="" />
+    <h1 class="mt-4 text-2xl font-bold">Hello world!</h1>
     <div class="mt-6 flex flex-col gap-8 sm:flex-row">
       <div class="shrink-0">
         <img
@@ -29,7 +30,8 @@ const sectionLabel = 'text-sm font-medium uppercase tracking-wide text-muted';
           alt="wjlee611 프로필 사진"
           width={96}
           height={96}
-          class="h-24 w-24 rounded-full object-cover"
+          class="h-24 w-24 object-cover"
+          style="outline: 1px dashed var(--line); outline-offset: 4px;"
         />
         <p class="mt-2 text-center text-xs text-muted">2023.09.12</p>
       </div>
@@ -61,7 +63,9 @@ const sectionLabel = 'text-sm font-medium uppercase tracking-wide text-muted';
         </p>
         <p class="mt-6 text-lg font-bold">Links</p>
         <ul class="mt-2 flex gap-5 text-sm">
-          <li>
+          <li class="group inline-flex items-center gap-2">
+            <span class="node" aria-hidden="true"></span>
+            <span class="connector w-3" aria-hidden="true"></span>
             <a
               href="https://github.com/wjlee611"
               target="_blank"
@@ -74,13 +78,17 @@ const sectionLabel = 'text-sm font-medium uppercase tracking-wide text-muted';
     </div>
   </section>
 
+  <Divider />
+
   <!-- projects (old page: "Projects") -->
-  <section id="projects" data-reveal class="border-t border-border py-12">
-    <h2 class={sectionLabel}>Projects</h2>
-    <div class="mt-6 flex flex-col gap-12">
+  <section id="projects" data-reveal class="py-12">
+    <SectionLabel as="h2" index={2} label="PROJECTS" data-section-label="" />
+    <ul class="rail mt-6">
       {
         projectItems.map(({ project, Content }) => (
-          <article>
+          <li class="rail-item group py-3" data-project={project.id}>
+            <span class="node" aria-hidden="true"></span>
+            <span class="connector" aria-hidden="true"></span>
             <div class="flex items-center gap-3">
               <img
                 src={project.data.icon}
@@ -92,10 +100,10 @@ const sectionLabel = 'text-sm font-medium uppercase tracking-wide text-muted';
               />
               <div>
                 <h3 class="font-medium">{project.data.name}</h3>
-                <p class="flex items-center gap-2 text-sm text-muted">
+                <p class="flex items-center gap-2 font-mono text-xs text-muted">
                   <span>{project.data.period}</span>
                   {project.data.active && (
-                    <span class="text-xs text-accent">진행 중</span>
+                    <span class="label-mono text-accent">ACTIVE</span>
                   )}
                 </p>
               </div>
@@ -103,19 +111,23 @@ const sectionLabel = 'text-sm font-medium uppercase tracking-wide text-muted';
             <div class="prose mt-4 max-w-none">
               <Content />
             </div>
-          </article>
+          </li>
         ))
       }
-    </div>
+    </ul>
   </section>
 
+  <Divider />
+
   <!-- contributions (old page: "Contributes") -->
-  <section id="contributions" data-reveal class="border-t border-border py-12">
-    <h2 class={sectionLabel}>Contributions</h2>
-    <div class="mt-6 flex flex-col gap-8">
+  <section id="contributions" data-reveal class="py-12">
+    <SectionLabel as="h2" index={3} label="CONTRIBUTIONS" data-section-label="" />
+    <ul class="rail mt-6">
       {
         contributes.map((contribute) => (
-          <div>
+          <li class="rail-item group py-3">
+            <span class="node" aria-hidden="true"></span>
+            <span class="connector" aria-hidden="true"></span>
             <a
               href={contribute.packageHref}
               target="_blank"
@@ -123,48 +135,66 @@ const sectionLabel = 'text-sm font-medium uppercase tracking-wide text-muted';
               class="font-medium text-accent hover:text-accent-hover">
               {contribute.packageName}
             </a>
-            <ul class="mt-3 flex flex-col gap-4 border-l border-border pl-4">
-              {contribute.commits.map((commit) => (
-                <li>
-                  <a
-                    href={commit.href}
-                    target="_blank"
-                    rel="noopener"
-                    class="font-mono text-sm text-accent hover:text-accent-hover">
-                    {commit.name}
-                  </a>
-                  {commit.content.split('\n').map((line) => (
-                    <p class="mt-1 text-sm">{line}</p>
-                  ))}
-                </li>
-              ))}
+            <ul class="mt-3 flex flex-col gap-4">
+              {
+                contribute.commits.map((commit) => (
+                  <li>
+                    <span class="flex items-center gap-2">
+                      <a
+                        href={commit.href}
+                        target="_blank"
+                        rel="noopener"
+                        class="shrink-0 font-mono text-xs text-accent hover:text-accent-hover">
+                        {commit.name}
+                      </a>
+                      <span class="dash-x w-6 shrink-0" aria-hidden="true"></span>
+                      <span class="min-w-0 text-sm">
+                        {commit.content.split('\n')[0]}
+                      </span>
+                    </span>
+                    {commit.content.split('\n').slice(1).map((line) => (
+                      <p class="mt-1 text-sm">{line}</p>
+                    ))}
+                  </li>
+                ))
+              }
             </ul>
-          </div>
-        ))
-      }
-    </div>
-  </section>
-
-  <!-- history (old page: "Record") -->
-  <section id="history" data-reveal class="border-t border-border py-12">
-    <h2 class={sectionLabel}>History</h2>
-    <ol class="mt-6 border-l border-border">
-      {
-        history.map((item) => (
-          <li class="flex flex-col gap-1 py-3 pl-4 sm:flex-row sm:items-baseline sm:gap-4">
-            <span class="shrink-0 font-mono text-sm text-muted sm:w-24">
-              {item.title}
-            </span>
-            <span class="text-sm">{item.body}</span>
           </li>
         ))
       }
-    </ol>
+    </ul>
   </section>
 
+  <Divider />
+
+  <!-- history (old page: "Record") -->
+  <section id="history" data-reveal class="py-12">
+    <SectionLabel as="h2" index={4} label="HISTORY" data-section-label="" />
+    <ul class="rail mt-6">
+      {
+        history.map((item, i) => (
+          <li class="rail-item group py-3">
+            <span class="connector" aria-hidden="true"></span>
+            <span
+              class={`node${i === history.length - 1 ? ' is-on' : ''}`}
+              aria-hidden="true"></span>
+            <span class="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:gap-4">
+              <span class="shrink-0 font-mono text-xs text-muted sm:w-24">
+                {item.title}
+              </span>
+              <span class="text-sm">{item.body}</span>
+            </span>
+          </li>
+        ))
+      }
+    </ul>
+  </section>
+
+  <Divider />
+
   <!-- stack (old page: "Stacks") -->
-  <section id="stack" data-reveal class="border-t border-border py-12">
-    <h2 class={sectionLabel}>Stack</h2>
+  <section id="stack" data-reveal class="py-12">
+    <SectionLabel as="h2" index={5} label="STACK" data-section-label="" />
     <div class="mt-6 flex flex-col gap-10">
       {
         stacks.map((tech) => (
@@ -177,18 +207,27 @@ const sectionLabel = 'text-sm font-medium uppercase tracking-wide text-muted';
                   <dd class="flex min-w-0 flex-1 items-center gap-2">
                     {metric.scale !== undefined ? (
                       <>
-                        <span class="h-1.5 flex-1 overflow-hidden rounded-full bg-surface">
-                          <span
-                            class="block h-full rounded-full bg-accent"
-                            style={`width: ${metric.value}%`}
-                          />
+                        <span
+                          class="flex items-center gap-1"
+                          style="--node: 6px"
+                          aria-hidden="true">
+                          {Array.from({ length: 10 }, (_, i) => (
+                            <span
+                              class={
+                                i < Math.round(metric.value / 10)
+                                  ? 'node is-filled'
+                                  : 'node'
+                              }></span>
+                          ))}
                         </span>
-                        <span class="shrink-0 tabular-nums">
+                        <span class="shrink-0 font-mono text-xs">
                           {metric.value} / {metric.scale}
                         </span>
                       </>
                     ) : (
-                      <span class="tabular-nums">{metric.value}</span>
+                      <span class="font-mono text-xs tabular-nums">
+                        {metric.value}
+                      </span>
                     )}
                   </dd>
                 </div>
@@ -200,12 +239,16 @@ const sectionLabel = 'text-sm font-medium uppercase tracking-wide text-muted';
     </div>
   </section>
 
+  <Divider />
+
   <!-- contact (old "Contacts" section was an empty placeholder; the legacy
        portfolio only links GitHub, so GitHub + the blog are shown) -->
-  <section id="contact" data-reveal class="border-t border-border py-12">
-    <h2 class={sectionLabel}>Contact</h2>
+  <section id="contact" data-reveal class="py-12">
+    <SectionLabel as="h2" index={6} label="CONTACT" data-section-label="" />
     <ul class="mt-6 flex gap-5 text-sm">
-      <li>
+      <li class="group inline-flex items-center gap-2">
+        <span class="node" aria-hidden="true"></span>
+        <span class="connector w-3" aria-hidden="true"></span>
         <a
           href="https://github.com/wjlee611"
           target="_blank"
@@ -213,7 +256,9 @@ const sectionLabel = 'text-sm font-medium uppercase tracking-wide text-muted';
           class="text-accent hover:text-accent-hover">GitHub ↗</a
         >
       </li>
-      <li>
+      <li class="group inline-flex items-center gap-2">
+        <span class="node" aria-hidden="true"></span>
+        <span class="connector w-3" aria-hidden="true"></span>
         <a href="/blog" class="text-accent hover:text-accent-hover">Blog →</a>
       </li>
     </ul>
@@ -240,4 +285,79 @@ const sectionLabel = 'text-sm font-medium uppercase tracking-wide text-muted';
   } else {
     reveals.forEach((el) => el.classList.add('is-visible'));
   }
+
+  // --- Scene focus triggers -------------------------------------------------
+  // The background scene (src/scripts/scene.ts) listens for `scene:focus` and
+  // `scene:release` window events; passing `ms` holds the focus for that long
+  // and then releases it. Events are dispatched even under prefers-reduced-
+  // motion — the scene itself already handles reduced motion.
+
+  const focusScene = (key: string, ms?: number) => {
+    const detail = ms === undefined ? { key } : { key, ms };
+    window.dispatchEvent(new CustomEvent('scene:focus', { detail }));
+  };
+  const releaseScene = (key: string) => {
+    window.dispatchEvent(new CustomEvent('scene:release', { detail: { key } }));
+  };
+
+  const supportsObserver = 'IntersectionObserver' in window;
+
+  // Intro: focused while at least 35% of it is visible.
+  const intro = document.getElementById('intro');
+  if (intro && supportsObserver) {
+    const introObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) focusScene('intro');
+          else releaseScene('intro');
+        }
+      },
+      { threshold: 0.35 },
+    );
+    introObserver.observe(intro);
+  }
+
+  // Section transitions: a 1.2 s focus pulse whenever a section label other
+  // than the intro one enters the band between 35% and 45% of the viewport.
+  // Labels are detected through `dataset` rather than an attribute selector
+  // so the literal attribute name never lands in the bundled script.
+  const labels = Array.from(document.querySelectorAll<HTMLElement>('main *')).filter(
+    (el) => el.dataset.sectionLabel !== undefined,
+  );
+  if (supportsObserver) {
+    const sectionObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          if (entry.target.closest('#intro')) continue;
+          focusScene('section', 1200);
+        }
+      },
+      { rootMargin: '-35% 0px -55% 0px' },
+    );
+    labels.forEach((el) => {
+      if (!el.closest('#intro')) sectionObserver.observe(el);
+    });
+  }
+
+  // Projects: hovering a project focuses the scene on it; leaving releases.
+  const projectAttr = 'data-project';
+  document.querySelectorAll<HTMLElement>(`[${projectAttr}]`).forEach((item) => {
+    const slug = item.getAttribute(projectAttr);
+    if (!slug) return;
+    item.addEventListener('pointerenter', () => focusScene(`project:${slug}`));
+    item.addEventListener('pointerleave', () => releaseScene(`project:${slug}`));
+  });
+
+  // Project details: an open disclosure holds a focus, closing releases it.
+  document.querySelectorAll<HTMLElement>('details').forEach((details) => {
+    const slug = details
+      .closest<HTMLElement>(`[${projectAttr}]`)
+      ?.getAttribute(projectAttr);
+    if (!slug) return;
+    details.addEventListener('toggle', () => {
+      if (details.open) focusScene(`details:${slug}`);
+      else releaseScene(`details:${slug}`);
+    });
+  });
 </script>

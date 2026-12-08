@@ -2,6 +2,7 @@
 /**
  * Section label: node + optional zero-padded index + label + dashed tail to
  * the edge. Pages adopt it in later tasks; it renders no `id` attributes.
+ * Extra attributes (e.g. `data-section-label`) are spread onto the root.
  */
 interface Props {
   label: string;
@@ -12,12 +13,15 @@ interface Props {
   /** Element to render as. */
   as?: 'p' | 'h2' | 'div';
   class?: string;
+  /** Pass-through attributes rendered on the root element. */
+  [attr: string]: unknown;
 }
 
-const { label, index, active = false, as: Tag = 'p', class: className = '' } = Astro.props;
+const { label, index, active = false, as: Tag = 'p', class: className = '', ...rest } =
+  Astro.props;
 ---
 
-<Tag class={`flex items-center gap-2 ${className}`.trim()}>
+<Tag class={`flex items-center gap-2 ${className}`.trim()} {...rest}>
   <span class={`node ${active ? 'is-on' : ''}`.trim()} aria-hidden="true"></span>
   {
     index !== undefined && (

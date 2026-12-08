@@ -163,6 +163,12 @@ body {
   animation: node-halo 0.6s ease-out 1;
 }
 
+/* Filled without the halo animation (e.g. the stack dot meters). */
+.node.is-filled {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
 @keyframes node-halo {
   from {
     box-shadow: 0 0 0 0 color-mix(in oklab, var(--accent) 45%, transparent);
@@ -208,6 +214,11 @@ body {
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--muted);
+}
+
+/* Accent-coloured label-mono variant (e.g. the ACTIVE tag on projects). */
+.label-mono.text-accent {
+  color: var(--accent);
 }
 
 /* Header nav links as stations on the header rule. */
@@ -366,6 +377,12 @@ html[data-scene='portfolio'] .scene {
 html[data-scene='focus'] .scene {
   filter: none;
   opacity: 0.9;
+}
+
+/* Portfolio home only: a slightly more transparent content column so the
+ * sharper scene shape shows through behind it. */
+html[data-scene-base='portfolio'] main {
+  background: color-mix(in oklab, var(--bg) 78%, transparent);
 }
 
 /* ---------------------------------------------------------------------------
@@ -603,8 +620,8 @@ html[data-scene='focus'] .scene {
 
 /* ---------------------------------------------------------------------------
  * Project detail disclosure — <details>/<summary> inside MDX project bodies
- * (portfolio home). The summary is a muted, small clickable line with a
- * chevron that rotates when open (CSS only, no JS).
+ * (portfolio home). The summary is a small label-mono line led by a node
+ * that fills with the accent colour when [open] (CSS only, no JS).
  * ------------------------------------------------------------------------- */
 .prose details {
   margin-top: 0.75rem;
@@ -616,24 +633,31 @@ html[data-scene='focus'] .scene {
   gap: 0.4rem;
   cursor: pointer;
   list-style: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
   color: var(--muted);
-  font-size: 0.875rem;
 }
 
 .prose details > summary::-webkit-details-marker {
   display: none;
 }
 
+/* Small node leading the summary; fills when the disclosure is open. */
 .prose details > summary::before {
   content: "";
   width: 0.45rem;
   height: 0.45rem;
-  border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
-  transform: rotate(-45deg);
-  transition: transform 0.2s ease;
+  border-radius: 9999px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  transition:
+    background-color 0.2s,
+    border-color 0.2s;
 }
 
 .prose details[open] > summary::before {
-  transform: rotate(45deg);
+  background: var(--accent);
+  border-color: var(--accent);
 }

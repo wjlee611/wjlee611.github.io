@@ -122,25 +122,28 @@ function stateTargets(state: SceneState): Targets {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const t: Targets = { m: 0, R: 0, cx: 0, cy: 0, fps: 30, res: 0.5 };
+  // 1.5 is the maximum perspective scale (`3 / (3 + z)` with z → -1), so
+  // `vw - 1.5 * R - margin` keeps the nearest vertices inside the viewport.
   if (state === 'ambient') {
     t.m = 0;
-    t.R = Math.min(vw, vh) * 0.38;
-    t.cx = vw * 0.78;
+    t.R = Math.min(vw, vh) * 0.34;
+    t.cx = Math.min(vw * 0.8, vw - 1.5 * t.R - 16);
     t.cy = vh * 0.7;
     t.fps = 30;
     t.res = 0.5;
   } else if (state === 'portfolio') {
     t.m = 0.25;
-    t.R = Math.min(vw, vh) * 0.34;
-    t.cx = vw * 0.74;
-    t.cy = vh * 0.42;
+    t.R = Math.min(vw, vh) * 0.28;
+    t.cx = Math.min(vw * 0.72, vw - 1.5 * t.R - 24);
+    t.cy = vh * 0.45;
     t.fps = 60;
     t.res = 1;
   } else {
+    // Focus: the portfolio radius scaled up by 1.15, same centre.
     t.m = 1;
-    t.R = Math.min(vw, vh) * 0.34 * 1.1;
-    t.cx = vw * 0.74;
-    t.cy = vh * 0.42;
+    t.R = Math.min(vw, vh) * 0.28 * 1.15;
+    t.cx = Math.min(vw * 0.72, vw - 1.5 * t.R - 24);
+    t.cy = vh * 0.45;
     t.fps = 60;
     t.res = 1;
   }
