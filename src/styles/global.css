@@ -41,6 +41,9 @@
    * `max-w-content` token (--container-content), declared here for plain CSS
    * (.frame-rails centring). */
   --content-w: 42.5rem;
+  /* Width of the post-page aside lane (TOC column), right of the content
+   * column; only used on pages flagged `html[data-aside]` at >= 80rem. */
+  --aside-w: 16rem;
   color-scheme: light;
 }
 
@@ -178,8 +181,39 @@ body {
   left: 0;
 }
 
+/* Same-start-edge rule: a line on a FAR edge of the frame is positioned from
+ * the NEAR side (`left: calc(100% - 1px)`, never `right: 0`). Border widths
+ * snap to 0.8px at 125% zoom, so a far-edge offset would start the line box
+ * (and the cross arm that must land on it) 0.2px away — possibly rounding to
+ * a different device pixel. Same applies to `.site-header::after` and
+ * `.header-progress` (`top: calc(100% - 1px)`, not `bottom: 0`). */
 .frame-rails::after {
-  right: 0;
+  left: calc(100% - 1px);
+}
+
+/* Third frame line (M, content right edge) — only on post pages with a TOC
+ * (`html[data-aside]`) at >= 80rem, where the frame widens to span the aside
+ * lane too: L = ::before (content left edge), M = .frame-mid, R = ::after
+ * (aside right edge). Hidden otherwise. */
+.frame-mid {
+  display: none;
+}
+
+@media (width >= 80rem) {
+  html[data-aside] .frame-rails {
+    width: calc(var(--content-w) + var(--aside-w));
+  }
+
+  html[data-aside] .frame-mid {
+    display: block;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(var(--content-w) - 1px);
+    width: 0;
+    border-left: 1px solid;
+    border-image: var(--dash-v) 0 0 0 1;
+  }
 }
 
 @media (width < 40rem) {
@@ -203,7 +237,9 @@ body {
 }
 
 .site-header::after {
-  bottom: 0;
+  /* Positioned from the near (top) side per the same-start-edge rule on
+   * `.frame-rails::after` — not `bottom: 0`. */
+  top: calc(100% - 1px);
 }
 
 .site-footer::before {
@@ -229,7 +265,7 @@ body {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 0;
+  top: calc(100% - 1px);
   height: 0;
   border-top: 1px solid var(--accent);
   transform-origin: left;
@@ -339,6 +375,22 @@ html[data-loading] .header-progress {
 
 .cross--bottom {
   bottom: -4px;
+}
+
+/* Cross on the aside frame line (R): a copy of a header/footer corner cross,
+ * pushed one --aside-w further right (the inner divs' right edge is M, so
+ * -4px - --aside-w lands the arm on R). Only on post pages with a TOC
+ * (`html[data-aside]`) at >= 80rem; `!important` beats the base `.cross`
+ * display rules in both states. */
+.cross--aside {
+  display: none !important;
+}
+
+@media (width >= 80rem) {
+  html[data-aside] .cross--aside {
+    display: block !important;
+    right: calc(-4px - var(--aside-w));
+  }
 }
 
 .cross::before {
@@ -607,6 +659,48 @@ nav a:focus-visible .nav-station {
   height: var(--toc-progress, 0px);
   border-left: 1px solid var(--accent);
   transition: height 0.3s ease;
+}
+
+/* ---------------------------------------------------------------------------
+ * TOC column on post pages (xl only, `html[data-aside]`): a real column in
+ * the frame's aside lane instead of a floating gutter nav. The <aside> is
+ * absolutely positioned in <main> (its containing block — main is `relative`
+ * and carries no overflow), so it spans main's full height; the sticky nav
+ * inside travels with the page and scrolls itself when the TOC is long.
+ * ------------------------------------------------------------------------- */
+
+.toc-col {
+  display: none;
+}
+
+@media (width >= 80rem) {
+  html[data-aside] .toc-col {
+    display: block;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 100%;
+    width: var(--aside-w);
+    padding: 2.5rem var(--panel-pad);
+  }
+}
+
+.toc-scroll {
+  position: sticky;
+  top: calc(3.5rem + 2.5rem);
+  max-height: calc(100dvh - 3.5rem - 5rem);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  font-size: 0.875rem;
+}
+
+/* Long words (e.g. FirebaseCommandException) wrap instead of widening the
+ * column: `overflow-x: hidden` alone would clip them. */
+.toc-scroll a,
+details .toc-rail a {
+  overflow-wrap: anywhere;
 }
 
 /* ---------------------------------------------------------------------------

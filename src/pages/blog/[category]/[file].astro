@@ -54,6 +54,7 @@ const hasNav = Boolean(olderPost || newerPost);
   publishedTime={post.data.date}
   image={post.data.image || undefined}
   reading
+  aside={headings.filter((h) => h.depth <= 3).length >= 2}
 >
   <header>
     <SectionLabel label={`POST / ${categoryId}`} active />
@@ -158,13 +159,14 @@ const hasNav = Boolean(olderPost || newerPost);
   const articleHeadings = Array.from(
     document.querySelectorAll<HTMLElement>('article :is(h1,h2,h3)[id]'),
   );
-  // Both the fixed aside and the mobile <details> render a rail list; each
-  // gets a progress line down to the active item's node.
+  // Both the xl aside column and the mobile <details> render a rail list;
+  // each gets a progress line down to the active item's node.
   const tocRails = Array.from(document.querySelectorAll<HTMLElement>('ul.toc-rail'));
 
   if (tocLinks.length > 0 && articleHeadings.length > 0) {
-    // Both the <details> list and the fixed aside render a link per heading,
-    // so every matching link must be updated, not just the first one.
+    // Both the <details> list and the xl aside column render a link per
+    // heading, so every matching link must be updated, not just the first
+    // one.
     const linkMatchesHeading = (link: HTMLElement, id: string) => {
       const href = link.getAttribute('href') ?? '';
       if (!href.startsWith('#')) return false;
@@ -193,6 +195,24 @@ const hasNav = Boolean(olderPost || newerPost);
       }
     };
 
+    // The xl TOC column scrolls itself (`.toc-scroll`); keep the active link
+    // inside its visible area by moving the nav's own scrollTop. Never
+    // scrollIntoView — it would scroll the whole window too. Below xl the nav
+    // is display:none (empty rects, clientHeight 0), so this is a no-op.
+    const tocNav = document.querySelector<HTMLElement>('.toc-scroll');
+    const keepActiveVisible = () => {
+      if (!tocNav || tocNav.clientHeight === 0) return;
+      const active = tocNav.querySelector<HTMLElement>('a[aria-current="true"]');
+      if (!active) return;
+      const navRect = tocNav.getBoundingClientRect();
+      const linkRect = active.getBoundingClientRect();
+      if (linkRect.top < navRect.top) {
+        tocNav.scrollTop += linkRect.top - navRect.top;
+      } else if (linkRect.bottom > navRect.bottom) {
+        tocNav.scrollTop += linkRect.bottom - navRect.bottom;
+      }
+    };
+
     const setCurrent = (id: string) => {
       for (const link of tocLinks) {
         if (linkMatchesHeading(link, id)) {
@@ -202,6 +222,7 @@ const hasNav = Boolean(olderPost || newerPost);
         }
       }
       updateTocProgress();
+      keepActiveVisible();
     };
 
     const visible = new Set<string>();
@@ -219,8 +240,23 @@ const hasNav = Boolean(olderPost || newerPost);
 
     for (const heading of articleHeadings) observer.observe(heading);
 
+    // Run once right after setup: on an initial load at a deep scroll
+    // position (scroll restoration / hash link) the nav's scroll area is
+    // corrected as soon as a link is active; a no-op while none is.
+    keepActiveVisible();
+
     // The progress line is measured in px from viewport rects; recompute when
-    // the viewport (and thus the rects) changes.
-    window.addEventListener('resize', updateTocProgress);
+    // the viewport (and thus the rects) changes. A shorter window can also
+    // push the active link below the nav's visible area, so the handler
+    // re-runs keepActiveVisible too. rAF-throttled.
+    let resizeRaf = 0;
+    window.addEventListener('resize', () => {
+      if (resizeRaf) return;
+      resizeRaf = requestAnimationFrame(() => {
+        resizeRaf = 0;
+        updateTocProgress();
+        keepActiveVisible();
+      });
+    });
   }
 </script>

@@ -4,14 +4,17 @@
  * inline style; the geometry lives in global.css) absolutely positioned so
  * its 1px border arms land exactly on the 1px line(s) lying just inside the
  * positioned parent's edges given by `x`/`y` (the parent must be `relative`).
- * Hidden below 640px, together with the frame rails.
+ * Hidden below 640px, together with the frame rails. `class` appends extra
+ * classes to the span (e.g. `cross--aside` for the header/footer crosses on
+ * the aside frame line).
  */
 interface Props {
   x: 'left' | 'right';
   y: 'top' | 'bottom';
+  class?: string;
 }
 
-const { x, y } = Astro.props;
+const { x, y, class: className } = Astro.props;
 ---
 
-<span class={`cross cross--${x} cross--${y}`} aria-hidden="true"></span>
+<span class={`cross cross--${x} cross--${y}${className ? ` ${className}` : ''}`} aria-hidden="true"></span>

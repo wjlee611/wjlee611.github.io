@@ -1,6 +1,5 @@
 ---
 import type { MarkdownHeading } from 'astro';
-import Cross from './Cross.astro';
 
 interface Props {
   headings: MarkdownHeading[];
@@ -32,42 +31,32 @@ const subNode = (depth: number) => (depth > minDepth ? '--node: 5px' : undefined
 {
   filtered.length >= 2 && (
     <>
-      {/* xl only: second frame line closing the TOC column, with a crosshair
-          where it meets the header rule (h-14 → 3.5rem; the wrapper sits 1px
-          up so the cross arm lands on the header rule's pixel row). Sits
-          right of the fixed TOC (left calc(50% + 23rem), w-56 → ends at
-          +37rem). */}
-      <div
-        class="pointer-events-none fixed inset-y-0 z-0 hidden xl:block"
-        style="left: calc(50% + 21.25rem + 16rem)"
-        aria-hidden="true">
-        <div class="dash-y h-full"></div>
-        <div class="relative h-0" style="top: calc(3.5rem - 1px)">
-          <Cross x="left" y="top" />
-        </div>
-      </div>
-
-      {/* Wide screens: fixed in the right gutter next to the 680px column. */}
-      <nav
-        aria-label="목차"
-        class="hidden xl:block fixed top-24 w-56 max-h-[calc(100dvh-8rem)] overflow-y-auto text-sm left-[calc(50%+23rem)]"
-      >
-        <p class="label-mono">INDEX</p>
-        <ul class="toc-rail rail mt-2">
-          {filtered.map((heading) => (
-            <li class="rail-item py-1" style={subNode(heading.depth)}>
-              <a
-                href={`#${heading.slug}`}
-                data-toc-link
-                class={linkClass}
-                style={indent(heading.depth)}>
-                <span class="node" aria-hidden="true"></span>
-                {heading.text}
-              </a>
-            </li>
-          ))}
-        </ul>
-      </nav>
+      {/* xl only: the TOC column in the frame's aside lane (`.toc-col` /
+          `.toc-scroll` in global.css). The aside is absolutely positioned in
+          <main> (main is `relative` and carries no overflow), so it spans
+          main's full height between the M and R frame lines; the sticky nav
+          inside travels with the page and scrolls itself when the TOC is
+          long. BaseLayout opens the lane with `data-aside` under the same
+          condition (>= 2 h1–h3 headings), so the two never disagree. */}
+      <aside class="toc-col" aria-label="목차">
+        <nav class="toc-scroll">
+          <p class="label-mono">INDEX</p>
+          <ul class="toc-rail rail mt-2">
+            {filtered.map((heading) => (
+              <li class="rail-item py-1" style={subNode(heading.depth)}>
+                <a
+                  href={`#${heading.slug}`}
+                  data-toc-link
+                  class={linkClass}
+                  style={indent(heading.depth)}>
+                  <span class="node" aria-hidden="true"></span>
+                  {heading.text}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </aside>
 
       {/* Below xl: collapsible TOC above the article. */}
       <details class="xl:hidden mt-8">

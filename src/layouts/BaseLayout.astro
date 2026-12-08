@@ -18,6 +18,8 @@ interface Props {
   scene?: 'ambient' | 'portfolio';
   /** Opt in to the header reading-progress line (blog post pages). */
   reading?: boolean;
+  /** Open the aside lane (frame line + TOC column) on post pages. */
+  aside?: boolean;
 }
 
 const {
@@ -28,6 +30,7 @@ const {
   publishedTime,
   scene = 'ambient',
   reading = false,
+  aside = false,
 } = Astro.props;
 
 const pageTitle = title === '웅덩이' ? '웅덩이' : `${title} | 웅덩이`;
@@ -44,7 +47,7 @@ const ogImage = /^https?:\/\//.test(image)
 ---
 
 <!doctype html>
-<html lang="ko" data-scene-base={scene} data-scene={scene} data-reading={reading || undefined}>
+<html lang="ko" data-scene-base={scene} data-scene={scene} data-reading={reading || undefined} data-aside={aside || undefined}>
   <head>
     <!-- Theme init: must run before any stylesheet is applied (no flash). -->
     <script is:inline>
@@ -97,7 +100,7 @@ const ogImage = /^https?:\/\//.test(image)
     <slot name="head" />
   </head>
   <body class="min-h-dvh flex flex-col bg-bg text-fg">
-    <div class="frame-rails" aria-hidden="true"></div>
+    <div class="frame-rails" aria-hidden="true"><span class="frame-mid"></span></div>
     <Scene />
     <Header />
     <main
