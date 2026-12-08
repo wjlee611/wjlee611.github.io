@@ -93,8 +93,11 @@ const ogImage = /^https?:\/\//.test(image)
     <slot name="head" />
   </head>
   <body class="min-h-dvh flex flex-col bg-bg text-fg">
+    <div class="frame-rails" aria-hidden="true"></div>
     <Header />
-    <main class="flex-1 w-full max-w-content mx-auto px-5 py-10">
+    <main
+      class="relative z-10 flex-1 w-full max-w-content mx-auto px-5 py-10 bg-[color:var(--panel)]"
+    >
       <slot />
     </main>
     <Footer />

@@ -15,6 +15,12 @@
   --border: #e4e6e9;
   --accent: #009c39;
   --accent-hover: #007a2d;
+  /* Points & lines foundations */
+  --grid: rgb(26 28 30 / 0.1);
+  --line: rgb(26 28 30 / 0.22);
+  --grid-size: 24px;
+  --node: 7px;
+  --panel: color-mix(in oklab, var(--bg) 86%, transparent);
   color-scheme: light;
 }
 
@@ -26,6 +32,8 @@
   --border: #2a2e31;
   --accent: #3ccf6e;
   --accent-hover: #6ee391;
+  --grid: rgb(230 232 234 / 0.08);
+  --line: rgb(230 232 234 / 0.18);
   color-scheme: dark;
 }
 
@@ -37,6 +45,8 @@
   --color-border: var(--border);
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
+  --color-line: var(--line);
+  --color-grid: var(--grid);
 }
 
 @theme {
@@ -59,6 +69,167 @@ html {
 body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  /* Sparse dot grid; no background-attachment: fixed (mobile repaint cost). */
+  background-image: radial-gradient(circle at 1px 1px, var(--grid) 1px, transparent 0);
+  background-size: var(--grid-size) var(--grid-size);
+}
+
+/* ---------------------------------------------------------------------------
+ * Points & lines — frame, rules, primitives.
+ * Page background is a dot grid; regions are separated by 1px dashed lines;
+ * small `+` crosshairs mark where frame lines cross.
+ * ------------------------------------------------------------------------- */
+
+/* Vertical dashed rails framing the content column. */
+.frame-rails {
+  position: fixed;
+  inset-block: 0;
+  left: 50%;
+  width: min(100%, var(--container-content));
+  transform: translateX(-50%);
+  border-inline: 1px dashed var(--line);
+  pointer-events: none;
+  z-index: 0;
+  animation: draw-y 600ms ease-out both;
+}
+
+@media (width < 40rem) {
+  .frame-rails {
+    display: none;
+  }
+}
+
+@keyframes draw-y {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+@keyframes draw-x {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+/* Header / footer dashed rules, drawn on load. */
+.site-header::after,
+.site-footer::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px dashed var(--line);
+  animation: draw-x 600ms ease-out both;
+}
+
+.site-header::after {
+  bottom: 0;
+}
+
+.site-footer::before {
+  top: 0;
+}
+
+/* `+` crosshair (Cross.astro), centred on its anchor point. */
+.cross {
+  position: absolute;
+  line-height: 0;
+}
+
+/* Nodes and connectors */
+.node {
+  display: inline-block;
+  flex: none;
+  width: var(--node);
+  height: var(--node);
+  border-radius: 9999px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  transition:
+    background-color 0.2s,
+    border-color 0.2s;
+}
+
+.node.is-on,
+.node[data-on='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+  animation: node-halo 0.6s ease-out 1;
+}
+
+@keyframes node-halo {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--accent) 45%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 6px transparent;
+  }
+}
+
+.connector {
+  display: block;
+  height: 1px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.28s ease;
+}
+
+.group:hover .connector,
+.group:focus-visible .connector,
+.connector.is-on {
+  transform: scaleX(1);
+}
+
+/* Interactive state: a node inside a hovered/focused group fills with accent. */
+.group:hover .node,
+.group:focus-visible .node {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.dash-x {
+  border-top: 1px dashed var(--line);
+}
+
+.dash-y {
+  border-left: 1px dashed var(--line);
+}
+
+.label-mono {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* Header nav links as stations on the header rule. */
+.nav-station {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translate(-50%, 50%);
+}
+
+nav a:hover .nav-station,
+nav a:focus-visible .nav-station {
+  border-color: var(--accent);
+}
+
+/* Theme toggle: 32px circle outlined in --line, accent on hover. */
+.theme-toggle {
+  border: 1px solid var(--line);
+}
+
+.theme-toggle:hover {
+  border-color: var(--accent);
 }
 
 /* ---------------------------------------------------------------------------
@@ -83,11 +254,22 @@ body {
 }
 
 .prose a:not(.anchor) {
-  text-underline-offset: 3px;
+  text-decoration: underline dotted;
+  text-decoration-color: color-mix(in oklab, var(--accent) 60%, transparent);
+  text-underline-offset: 4px;
+  /* Drawn solid line under the dotted underline on hover/focus. */
+  background: linear-gradient(var(--accent), var(--accent)) 0 100% / 0% 1px no-repeat;
+  transition: background-size 0.28s ease;
 }
 
 .prose a:not(.anchor):hover {
   color: var(--accent-hover);
+}
+
+.prose a:not(.anchor):hover,
+.prose a:not(.anchor):focus-visible {
+  background-size: 100% 1px;
+  text-decoration-color: transparent;
 }
 
 /* Inline code: quiet chip instead of the plugin's backticks */
@@ -122,8 +304,21 @@ body {
   transition: opacity 0.15s ease;
 }
 
+/* Hollow node instead of the "#" glyph; fills with accent on hover/focus. */
 .prose .anchor .icon-link::before {
-  content: "#";
+  content: "";
+  display: inline-block;
+  width: var(--node);
+  height: var(--node);
+  border: 1px solid var(--line);
+  border-radius: 9999px;
+  vertical-align: middle;
+}
+
+.prose :is(h1, h2, h3, h4, h5, h6):hover .anchor .icon-link::before,
+.prose .anchor:focus .icon-link::before {
+  background: var(--accent);
+  border-color: var(--accent);
 }
 
 .prose :is(h1, h2, h3, h4, h5, h6):hover .anchor,
@@ -134,9 +329,18 @@ body {
 /* Images */
 .prose img {
   max-width: 100%;
-  border-radius: 6px;
+  border-radius: 0;
   display: block;
   margin-inline: auto;
+}
+
+/* Horizontal rules and blockquote borders: dashed 1px lines. */
+.prose hr {
+  border-top: 1px dashed var(--line);
+}
+
+.prose blockquote {
+  border-left: 1px dashed var(--line);
 }
 
 /* KaTeX display math may overflow wide viewports */
@@ -153,9 +357,9 @@ body {
   display: block;
   margin: 1.25rem 0;
   padding: 0.75rem 1rem 0.75rem 2.75rem;
-  border-left: 3px solid var(--c);
-  border-radius: 6px;
-  background: color-mix(in oklab, var(--c) 10%, transparent);
+  border: 1px dashed color-mix(in oklab, var(--c) 55%, transparent);
+  border-radius: 0;
+  background: color-mix(in oklab, var(--c) 7%, transparent);
   position: relative;
 }
 
@@ -198,6 +402,18 @@ body {
   mask: url(/svgs/svg_warning.svg) center / contain no-repeat;
 }
 
+/* Node marking the callout's top-left corner. */
+.prose :is(tip, notice, warning)::after {
+  content: "";
+  position: absolute;
+  left: -4px;
+  top: -4px;
+  width: var(--node);
+  height: var(--node);
+  border-radius: 9999px;
+  background: var(--c);
+}
+
 .prose :is(tip, notice, warning) > p {
   margin: 0;
 }
@@ -229,6 +445,20 @@ body {
   .js [data-reveal] {
     opacity: 1;
     transform: none;
+    transition: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .frame-rails,
+  .site-header::after,
+  .site-footer::before,
+  .node {
+    animation: none;
+  }
+
+  .connector,
+  .prose a:not(.anchor) {
     transition: none;
   }
 }

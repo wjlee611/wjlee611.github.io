@@ -26,8 +26,8 @@ export default defineConfig({
       styleOverrides: {
         codeFontFamily: 'var(--font-mono)',
         codeFontSize: '0.875rem',
-        borderRadius: '6px',
-        borderColor: 'var(--border)',
+        borderRadius: '0px',
+        borderColor: 'var(--line)',
       },
     }),
     mdx(),

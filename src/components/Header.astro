@@ -1,5 +1,6 @@
 ---
 import ThemeToggle from './ThemeToggle.astro';
+import Cross from './Cross.astro';
 
 const pathname = Astro.url.pathname;
 
@@ -16,23 +17,31 @@ const isActive = (href: string) => {
 ---
 
 <header
-  class="sticky top-0 z-50 border-b border-border bg-[color-mix(in_oklab,var(--bg)_85%,transparent)] backdrop-blur"
+  class="site-header sticky top-0 z-50 bg-[color-mix(in_oklab,var(--bg)_85%,transparent)] backdrop-blur"
 >
-  <div class="mx-auto flex h-14 max-w-content items-center justify-between px-5">
-    <a href="/" class="font-semibold">웅덩이</a>
+  <div class="relative mx-auto flex h-14 max-w-content items-center justify-between px-5">
+    <div class="flex items-center gap-2">
+      <a href="/" class="font-semibold">웅덩이</a>
+      <span class="label-mono hidden sm:inline">WOONG/POOL</span>
+    </div>
     <nav class="flex items-center gap-4 text-sm">
       {
         links.map((link) => (
           <a
             href={link.href}
             aria-current={isActive(link.href) ? 'page' : undefined}
-            class={isActive(link.href) ? 'text-fg font-medium' : 'text-muted hover:text-fg'}
+            class={`relative flex h-14 items-center ${
+              isActive(link.href) ? 'text-fg font-medium' : 'text-muted hover:text-fg'
+            }`}
           >
             {link.label}
+            <span class="node nav-station" aria-hidden="true"></span>
           </a>
         ))
       }
       <ThemeToggle />
     </nav>
+    <Cross x="left" y="bottom" />
+    <Cross x="right" y="bottom" />
   </div>
 </header>

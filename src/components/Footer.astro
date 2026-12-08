@@ -1,15 +1,25 @@
 ---
+import Cross from './Cross.astro';
+
 const year = new Date().getFullYear();
 ---
 
-<footer class="border-t border-border">
+<footer class="site-footer relative z-10">
   <div
-    class="mx-auto flex max-w-content items-center justify-between gap-4 px-5 py-8 text-sm text-muted"
+    class="relative mx-auto flex max-w-content items-center justify-between gap-4 px-5 py-8 text-sm text-muted"
   >
-    <p>© 2023–{year} wjlee611</p>
+    <p class="label-mono">© 2023–{year} WJLEE611</p>
     <div class="flex items-center gap-4">
-      <a href="https://github.com/wjlee611" class="hover:text-fg">GitHub</a>
-      <a href="/rss.xml" class="hover:text-fg">RSS</a>
+      <a href="https://github.com/wjlee611" class="group flex items-center gap-2 hover:text-fg">
+        <span class="node" aria-hidden="true"></span>
+        GitHub
+      </a>
+      <a href="/rss.xml" class="group flex items-center gap-2 hover:text-fg">
+        <span class="node" aria-hidden="true"></span>
+        RSS
+      </a>
     </div>
+    <Cross x="left" y="top" />
+    <Cross x="right" y="top" />
   </div>
 </footer>
