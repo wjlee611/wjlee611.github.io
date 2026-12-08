@@ -33,14 +33,16 @@ const subNode = (depth: number) => (depth > minDepth ? '--node: 5px' : undefined
   filtered.length >= 2 && (
     <>
       {/* xl only: second frame line closing the TOC column, with a crosshair
-          where it meets the header rule (h-14 → 3.5rem). Sits right of the
-          fixed TOC (left calc(50% + 23rem), w-56 → ends at +37rem). */}
+          where it meets the header rule (h-14 → 3.5rem; the wrapper sits 1px
+          up so the cross arm lands on the header rule's pixel row). Sits
+          right of the fixed TOC (left calc(50% + 23rem), w-56 → ends at
+          +37rem). */}
       <div
         class="pointer-events-none fixed inset-y-0 z-0 hidden xl:block"
         style="left: calc(50% + 21.25rem + 16rem)"
         aria-hidden="true">
         <div class="dash-y h-full"></div>
-        <div class="relative h-0" style="top: 3.5rem">
+        <div class="relative h-0" style="top: calc(3.5rem - 1px)">
           <Cross x="left" y="top" />
         </div>
       </div>

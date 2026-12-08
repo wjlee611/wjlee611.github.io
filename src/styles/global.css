@@ -18,20 +18,29 @@
   /* Points & lines foundations */
   --grid: rgb(26 28 30 / 0.1);
   --line: rgb(26 28 30 / 0.22);
+  /* Layout lines (frame rails, header/footer rules, dash primitives) are a
+   * touch lighter than --line; --line stays for node borders, the theme
+   * toggle and the `+` crosses. */
+  --frame-line: rgb(26 28 30 / 0.12);
   --grid-size: 24px;
   --node: 7px;
   --panel: color-mix(in oklab, var(--bg) 86%, transparent);
   /* Dashed-line system: every frame line is drawn with these gradients so the
    * dash length is identical across browsers and orientations (a real
    * `border: dashed` is not). --dash-h for 1px-high lines, --dash-v for
-   * 1px-wide ones. */
+   * 1px-wide ones. Painted as border-image on zero-thickness boxes, so every
+   * 1px line lands on whole device pixels at any zoom/DPR. */
   --dash: 3px;
   --dash-gap: 3px;
-  --dash-h: repeating-linear-gradient(to right, var(--line) 0 var(--dash), transparent var(--dash) calc(var(--dash) + var(--dash-gap)));
-  --dash-v: repeating-linear-gradient(to bottom, var(--line) 0 var(--dash), transparent var(--dash) calc(var(--dash) + var(--dash-gap)));
+  --dash-h: repeating-linear-gradient(to right, var(--frame-line) 0 var(--dash), transparent var(--dash) calc(var(--dash) + var(--dash-gap)));
+  --dash-v: repeating-linear-gradient(to bottom, var(--frame-line) 0 var(--dash), transparent var(--dash) calc(var(--dash) + var(--dash-gap)));
   /* Horizontal padding of the framed panel; main, header and footer rows all
    * use it so their columns line up with the frame rails. */
   --panel-pad: 1.25rem;
+  /* Width of the framed content column — same value as the Tailwind
+   * `max-w-content` token (--container-content), declared here for plain CSS
+   * (.frame-rails centring). */
+  --content-w: 42.5rem;
   color-scheme: light;
 }
 
@@ -45,9 +54,10 @@
   --accent-hover: #6ee391;
   --grid: rgb(230 232 234 / 0.08);
   --line: rgb(230 232 234 / 0.18);
-  /* Re-declared so the dash gradients resolve against the dark --line. */
-  --dash-h: repeating-linear-gradient(to right, var(--line) 0 var(--dash), transparent var(--dash) calc(var(--dash) + var(--dash-gap)));
-  --dash-v: repeating-linear-gradient(to bottom, var(--line) 0 var(--dash), transparent var(--dash) calc(var(--dash) + var(--dash-gap)));
+  --frame-line: rgb(230 232 234 / 0.10);
+  /* Re-declared so the dash gradients resolve against the dark --frame-line. */
+  --dash-h: repeating-linear-gradient(to right, var(--frame-line) 0 var(--dash), transparent var(--dash) calc(var(--dash) + var(--dash-gap)));
+  --dash-v: repeating-linear-gradient(to bottom, var(--frame-line) 0 var(--dash), transparent var(--dash) calc(var(--dash) + var(--dash-gap)));
   color-scheme: dark;
 }
 
@@ -136,16 +146,18 @@ body {
  * small `+` crosshairs mark where frame lines cross.
  * ------------------------------------------------------------------------- */
 
-/* Vertical rails framing the content column: one 1px-wide gradient line per
- * side (::before/::after). z-index 20 keeps them above the <main> panel
- * (z-10) and below the sticky header (z-50), so the vertical lines have the
- * exact same colour, opacity and dash pattern as the horizontal ones. */
+/* Vertical rails framing the content column: one 1px-wide dashed line per
+ * side (::before/::after), drawn as borders on zero-thickness boxes so they
+ * land on whole device pixels. Centred with a calc() `left` — no transform,
+ * which would leave the fractional x unsnapped. z-index 20 keeps them above
+ * the <main> panel (z-10) and below the sticky header (z-50), so the vertical
+ * lines have the exact same colour, opacity and dash pattern as the
+ * horizontal ones. */
 .frame-rails {
   position: fixed;
   inset-block: 0;
-  left: 50%;
-  width: min(100%, var(--container-content));
-  transform: translateX(-50%);
+  left: calc(50% - min(100%, var(--content-w)) / 2);
+  width: min(100%, var(--content-w));
   pointer-events: none;
   z-index: 20;
 }
@@ -156,8 +168,10 @@ body {
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 1px;
-  background-image: var(--dash-v);
+  width: 0;
+  border: 0;
+  border-left: 1px solid;
+  border-image: var(--dash-v) 0 0 0 1;
 }
 
 .frame-rails::before {
@@ -174,15 +188,18 @@ body {
   }
 }
 
-/* Header / footer rules: static 1px gradient lines (no draw-in animation). */
+/* Header / footer rules: static 1px dashed lines (no draw-in animation),
+ * drawn as a 1px top border on a zero-thickness box. */
 .site-header::after,
 .site-footer::before {
   content: "";
   position: absolute;
   left: 0;
   right: 0;
-  height: 1px;
-  background-image: var(--dash-h);
+  height: 0;
+  border: 0;
+  border-top: 1px solid;
+  border-image: var(--dash-h) 1 0 0 0;
 }
 
 .site-header::after {
@@ -213,8 +230,8 @@ body {
   left: 0;
   right: 0;
   bottom: 0;
-  height: 1px;
-  background: var(--accent);
+  height: 0;
+  border-top: 1px solid var(--accent);
   transform-origin: left;
   transform: scaleX(var(--progress, 0));
   pointer-events: none;
@@ -288,10 +305,60 @@ html[data-loading] .header-progress {
   background-repeat: no-repeat;
 }
 
-/* `+` crosshair (Cross.astro), centred on its anchor point. */
+/* `+` crosshair (Cross.astro). RULE: a Cross is centred on the 1px line(s)
+ * lying just INSIDE its positioned parent's edges (`x` = which vertical edge,
+ * `y` = which horizontal edge). A 9×9 box offset -4px puts each 1px border
+ * arm (at +4px inside the box) exactly on the parent's first/last pixel
+ * row/column — the line itself. No transform, so the arms stay pixel-snapped.
+ * Hidden below 640px, together with the frame rails. */
 .cross {
   position: absolute;
-  line-height: 0;
+  width: 9px;
+  height: 9px;
+  pointer-events: none;
+  display: none;
+}
+
+@media (width >= 40rem) {
+  .cross {
+    display: block;
+  }
+}
+
+.cross--left {
+  left: -4px;
+}
+
+.cross--right {
+  right: -4px;
+}
+
+.cross--top {
+  top: -4px;
+}
+
+.cross--bottom {
+  bottom: -4px;
+}
+
+.cross::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 4px;
+  height: 0;
+  border-top: 1px solid var(--line);
+}
+
+.cross::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  width: 0;
+  border-left: 1px solid var(--line);
 }
 
 /* Nodes and connectors */
@@ -332,8 +399,8 @@ html[data-loading] .header-progress {
 
 .connector {
   display: block;
-  height: 1px;
-  background: var(--accent);
+  height: 0;
+  border-top: 1px solid var(--accent);
   transform: scaleX(0);
   transform-origin: left;
   transition: transform 0.28s ease;
@@ -352,16 +419,20 @@ html[data-loading] .header-progress {
   border-color: var(--accent);
 }
 
-/* Dashed primitives: a 1px-high element painted with the horizontal dash
- * gradient, a 1px-wide element with the vertical one. */
+/* Dashed primitives: 1px lines drawn as borders on zero-thickness boxes,
+ * painted with the shared dash gradients via border-image. */
 .dash-x {
-  height: 1px;
-  background-image: var(--dash-h);
+  height: 0;
+  border: 0;
+  border-top: 1px solid;
+  border-image: var(--dash-h) 1 0 0 0;
 }
 
 .dash-y {
-  width: 1px;
-  background-image: var(--dash-v);
+  width: 0;
+  border: 0;
+  border-left: 1px solid;
+  border-image: var(--dash-v) 0 0 0 1;
 }
 
 .label-mono {
@@ -437,8 +508,10 @@ nav a:focus-visible .nav-station {
   top: 0;
   bottom: 0;
   left: calc(var(--rail-node) / 2 - 0.5px);
-  width: 1px;
-  background-image: var(--dash-v);
+  width: 0;
+  border: 0;
+  border-left: 1px solid;
+  border-image: var(--dash-v) 0 0 0 1;
 }
 
 .rail-item {
@@ -530,9 +603,9 @@ nav a:focus-visible .nav-station {
   position: absolute;
   left: calc(var(--rail-node) / 2 - 0.5px);
   top: 0;
-  width: 1px;
+  width: 0;
   height: var(--toc-progress, 0px);
-  background: var(--accent);
+  border-left: 1px solid var(--accent);
   transition: height 0.3s ease;
 }
 
@@ -547,8 +620,8 @@ nav a:focus-visible .nav-station {
   position: absolute;
   top: 0;
   width: 50%;
-  height: 1px;
-  background: var(--accent);
+  height: 0;
+  border-top: 1px solid var(--accent);
   transform: scaleX(0);
   transition: transform 0.28s ease;
 }
@@ -743,18 +816,20 @@ html[data-scene-base='portfolio'] main {
 }
 
 /* Horizontal rules and blockquote borders: dashed 1px lines drawn with the
- * shared gradients. The hr is a 1px-high element; the blockquote keeps a real
- * left border, painted through border-image. */
+ * shared gradients as border-image. The hr is a zero-thickness box with a
+ * 1px top border; the blockquote keeps a real left border, painted through
+ * border-image. Margins come from the typography plugin, unchanged. */
 .prose hr {
   border: 0;
-  height: 1px;
-  background-image: var(--dash-h);
+  height: 0;
+  border-top: 1px solid;
+  border-image: var(--dash-h) 1 0 0 0;
 }
 
 .prose blockquote {
   border: 0;
   border-left: 1px solid;
-  border-image: var(--dash-v) 1;
+  border-image: var(--dash-v) 0 0 0 1;
 }
 
 /* KaTeX display math may overflow wide viewports */

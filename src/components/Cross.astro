@@ -1,8 +1,10 @@
 ---
 /**
- * `+` crosshair (9×9) marking where frame lines cross. Absolutely positioned
- * and centred on the anchor point given by `x`/`y` (the parent element must
- * be `relative`). Hidden below 640px, together with the frame rails.
+ * `+` crosshair marking where frame lines cross. A 9×9 span (no SVG, no
+ * inline style; the geometry lives in global.css) absolutely positioned so
+ * its 1px border arms land exactly on the 1px line(s) lying just inside the
+ * positioned parent's edges given by `x`/`y` (the parent must be `relative`).
+ * Hidden below 640px, together with the frame rails.
  */
 interface Props {
   x: 'left' | 'right';
@@ -10,17 +12,6 @@ interface Props {
 }
 
 const { x, y } = Astro.props;
-
-const style = [
-  x === 'left' ? 'left: 0' : 'right: 0',
-  y === 'top' ? 'top: 0' : 'bottom: 0',
-  `transform: translate(${x === 'left' ? '-50%' : '50%'}, ${y === 'top' ? '-50%' : '50%'})`,
-].join('; ');
 ---
 
-<div class="cross hidden sm:block" aria-hidden="true" style={style}>
-  <svg width="9" height="9" viewBox="0 0 9 9" fill="none" opacity="0.55" aria-hidden="true">
-    <line x1="0" y1="4.5" x2="9" y2="4.5" stroke="var(--fg)" stroke-width="1" />
-    <line x1="4.5" y1="0" x2="4.5" y2="9" stroke="var(--fg)" stroke-width="1" />
-  </svg>
-</div>
+<span class={`cross cross--${x} cross--${y}`} aria-hidden="true"></span>
