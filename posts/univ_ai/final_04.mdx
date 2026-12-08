@@ -46,7 +46,7 @@ date: 2023-12-09 18:17:46
 - Variables
 
     그래프 실행 시 파라미터를 저장하고 갱신하기 위해 사용
-    ```python:.py
+    ```python title=".py"
     W = tf.Variable(tf.randon_normal([4, 1]), name="weight")
     b = tf.Variable(tf.randon_normal([1]), name="bias")
     ```
@@ -54,7 +54,7 @@ date: 2023-12-09 18:17:46
 - Placeholder
 
     데이터 플로우 그래프 실행 시 데이터(텐서)를 전달하기 위해 사용
-    ```python:.py
+    ```python title=".py"
     x = tf.placeholder(tf.float32)
     y = tf.placeholder(tf.float32)
     z = tf.multiply(x, y)

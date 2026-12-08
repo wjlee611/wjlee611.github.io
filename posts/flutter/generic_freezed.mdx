@@ -12,7 +12,7 @@ date: 2024-01-24 22:20:19
 
 기존 JsonSerializable로 아래와 같은 응답을 모델링 하였습니다.
 
-```json:json
+```json title="json"
 {
   'code': 1000,
   'message': '성공',
@@ -37,7 +37,7 @@ code, message를 갖고있는 ResModel,
 
 우선 Data에 해당하는 객체를 모델링 하였습니다.
 
-```dart:diary_model.dart
+```dart title="diary_model.dart"
 part 'diary_model.freezed.dart';
 part 'diary_model.g.dart';
 
@@ -70,7 +70,7 @@ class DiaryModel with _$DiaryModel {
 
 그 다음 공통 응답 모델을 맡을 ResModel을 제네릭으로 모델링합니다.
 
-```dart:res_model.dart
+```dart title="res_model.dart"
 part 'res_model.freezed.dart';
 part 'res_model.g.dart';
 
@@ -105,7 +105,7 @@ class ResModel<T> with _$ResModel<T> {
 
 이제 실제로 사용도 해봐야겠죠?
 
-```dart:diray_repository.dart
+```dart title="diray_repository.dart"
 var resModel = ResModel<DiaryModel>.fromJson(
   res.data,
   (json) => DiaryModel.fromJson(json),
@@ -118,7 +118,7 @@ var resModel = ResModel<DiaryModel>.fromJson(
 
 toJson도 살펴봅시다.
 
-```dart:diray_repository.dart
+```dart title="diray_repository.dart"
 var reqJson = resModel.toJson(
   (model) => DiaryModel.fromJson(model),
 );
@@ -131,7 +131,7 @@ var reqJson = resModel.toJson(
 
 data가 없는 경우, 또는 필요 없는 경우에는 아래와 같이 fromJson을 사용할 수 있습니다.
 
-```dart:auth_interceptor.dart
+```dart title="auth_interceptor.dart"
 var res = ResModel.fromJson(response.data, (json) => null);
 if (res.code == 2000) {
   AuthBlocSingleton.bloc.add(AuthSignoutEvent());
@@ -141,7 +141,7 @@ if (res.code == 2000) {
 
 또한, data가 있는 경우, 또는 필요한 경우에는 아래와 같이 fromJson을 사용할 수 있습니다.
 
-```dart:diray_repository.dart
+```dart title="diray_repository.dart"
 Dio dio = Dio();
 dio.interceptors.add(AuthInterceptor());
 var res = await dio.get(

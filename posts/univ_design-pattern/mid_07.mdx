@@ -14,7 +14,7 @@ date: 2023-10-21 18:18:08
 집에서 나만의 영화관을 만든다고 가정해보자.
 편-안하게 영화를 보고싶지만, 영화 보기 전 선행되어야 할 일들이 많다.
 
-```java:HomeTheater.java
+```java title="HomeTheater.java"
 public class HomeTheater {
   public static void main(String[] args) {
     ...
@@ -47,7 +47,7 @@ public class HomeTheater {
 
 Facade 디자인 패턴은 **단일화된 인터페이스로 서브 시스템을 다루는 패턴**으로, 위의 일련의 과정을 클라이언트에게 맡기는 것이 아닌, 하나의 인터페이스로 묶고, 그 인터페이스만 클라이언트에게 제공하는 것이다.
 
-```java:HomeTheaterFacade.java
+```java title="HomeTheaterFacade.java"
 public class HomeTheaterFacade {
   Amplifire amp;
   DvdPlayer dvd;
@@ -83,7 +83,7 @@ public class HomeTheaterFacade {
 }
 ```
 
-```java:HomeTheater.java
+```java title="HomeTheater.java"
 public class HomeTheater {
   public static void main(String[] args) {
     ...
@@ -109,7 +109,7 @@ public class HomeTheater {
   예를 들어보자.
   아래와 같은 경우는 부적절한 경우이다.
 
-  ```java:.java
+  ```java title=".java"
   public float getTemp() {
     Thermometer thermometer = station.getThermometer();
     return thermometer.getTemperature();
@@ -120,7 +120,7 @@ public class HomeTheater {
   <br />
   대신에 아래와 같이 하는 것이 바람직하다.
 
-  ```java:.java
+  ```java title=".java"
   public float getTemp() {
     return station.getTemperature();
   }

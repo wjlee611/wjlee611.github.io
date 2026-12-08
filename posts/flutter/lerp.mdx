@@ -27,7 +27,7 @@ date: 2024-02-15 21:04:15
 
 Flutter Animation은 AnimationController가 지정한 시간(Duration)동안 동작합니다.
 
-```dart:.dart
+```dart title=".dart"
 _animationController = AnimationController(
   vsync: this,
   duration: Duration(seconds: 1),
@@ -36,7 +36,7 @@ _animationController = AnimationController(
 
 그리고 Animation은 AnimationController에 의해 변화되는 값을 보관하고 있죠.
 
-```dart:.dart
+```dart title=".dart"
 _xAnimation = Tween<double>(
   begin: 0,
   end: _xTarget,
@@ -60,7 +60,7 @@ _xAnimation = Tween<double>(
 
 바뀐 후의 _xTarget값을 향하여 선형 보간을 하기 위해서는 AnimatedContainer를 리셋시키고 Animation을 재정의 해야 합니다.
 
-```dart:.dart
+```dart title=".dart"
 _animationController.reset();
 
 _xAnimation = Tween<double>(
@@ -76,7 +76,7 @@ _animationController.forward();
 
 따라서 begin의 값은 AnimationController를 초기화 하기 직전의 Animation의 값을 가지고 있어야 할 것 입니다.
 
-```dart:.dart
+```dart title=".dart"
 var currX = _animation.value;
 
 _animationController.reset();
@@ -114,7 +114,7 @@ AnimatedContainer의 Duration이 길수록 _'뭔가 늦게 반응한다'_ 라는
 
 우선 애니메이션이 진행 중입니다.
 
-```dart:gyro_provider.dart {30}
+```dart title="gyro_provider.dart" {30}
   @override
   void initState() {
     super.initState();
@@ -154,7 +154,7 @@ AnimatedContainer의 Duration이 길수록 _'뭔가 늦게 반응한다'_ 라는
 
 그러다 _xTarget의 값이 변화합니다.
 
-```dart:gyro_provider.dart {12}
+```dart title="gyro_provider.dart" {12}
   void _gyroListener() {
     var value = _gyroscopeController.value;
     _gyroData.value = value;
@@ -183,7 +183,7 @@ AnimatedContainer의 Duration이 길수록 _'뭔가 늦게 반응한다'_ 라는
 따라서 애니메이션을 중지시키고 재설정을 합니다.
 하지만, 중지 시키기 전에 현재까지 변화한 Animation의 값을 보관합니다.
 
-```dart:gyro_provider.dart {4, 6}
+```dart title="gyro_provider.dart" {4, 6}
   void _animation({required CurvedAnimation curve}) {
     if (!mounted) return;
 
@@ -206,7 +206,7 @@ AnimatedContainer의 Duration이 길수록 _'뭔가 늦게 반응한다'_ 라는
 
 그리고 다시 애니메이션을 동작 시킵니다.
 
-```dart:gyro_provider.dart {8, 15}
+```dart title="gyro_provider.dart" {8, 15}
   void _animation({required CurvedAnimation curve}) {
     if (!mounted) return;
 

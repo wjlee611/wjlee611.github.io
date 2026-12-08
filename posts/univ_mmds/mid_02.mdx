@@ -134,7 +134,7 @@ Spark 스케쥴러는 스마트하게 동작하는데 그 특징은 다음과 �
   아래와 같이 응용하여 사용하면 item을 직렬화할 수 있습니다.
   alias를 이용해 column의 이름을 변경할 수 있습니다.
 
-  ```python:.py
+  ```python title=".py"
   df = orders_joined.groupBy('order_id').agg(collect_set('product_name').alias('items'))
   df.show()
   ```
@@ -154,7 +154,7 @@ Spark 스케쥴러는 스마트하게 동작하는데 그 특징은 다음과 �
   RDD에 대해 function를 적용합니다.
   파라미터로 RDD의 row가 전달됩니다.
 
-  ```python:.py
+  ```python title=".py"
   all_locations = jun_29_operations.rdd.map(lambda row: (row.TakeoffLocation, 1))
   all_locations.take(3) 
   ```
@@ -167,7 +167,7 @@ Spark 스케쥴러는 스마트하게 동작하는데 그 특징은 다음과 �
   map과 동일한 기능을 수행합니다.
   단, 결과가 1차원 배열만을 반환합니다.
 
-  ```python:.py
+  ```python title=".py"
   RDDs1 = RDDs1.flatMap(lambda line: line.split(' '))
   ```
 
@@ -175,7 +175,7 @@ Spark 스케쥴러는 스마트하게 동작하는데 그 특징은 다음과 �
   PipelinedRDD에 대해 function을 적용합니다.
   파라미터로 2개의 key-value pair에 대해 value가 전달됩니다.
 
-  ```python:.py
+  ```python title=".py"
   locations_counts_rdd = all_locations.reduceByKey(lambda a, b: a+b).sortBy(lambda r: -r[1])
   locations_counts_rdd.take(3)
   ```
@@ -203,7 +203,7 @@ Spark 스케쥴러는 스마트하게 동작하는데 그 특징은 다음과 �
 
   따라서 아래의 코드로 이름을 지정하는 것이 시각화에 도움이 됩니다.
 
-  ```python:.py
+  ```python title=".py"
   locations_counts_with_schema = locations_counts_rdd.map(lambda r: Row(TakeoffLocation=r[0], MissionsCount=r[1]))
   locations_counts = spark.createDataFrame(locations_counts_with_schema)
   locations_counts.show()
@@ -224,7 +224,7 @@ Spark 스케쥴러는 스마트하게 동작하는데 그 특징은 다음과 �
 - `freqItemsets, associationRules`
   생성된 FPGrowthModel에 대해 `빈발 항목 집합`과 `연관 규칙`을 생성합니다.
 
-  ```python:.py
+  ```python title=".py"
   # grouping with order_id
   df = orders_joined.groupBy('order_id').agg(collect_set('product_name').alias('items'))
 

@@ -19,7 +19,7 @@ Composite pattern을 사용하면서 동적으로 어떤 기능을 추가해야 
 
 예시를 위해 java코드로 html 파일을 작성하는 코드를 구현한다고 가정해보자.
 
-```java:VisitorPattern.java
+```java title="VisitorPattern.java"
 public interface Element {
   public void accept(Visitor visitor);
 }
@@ -33,7 +33,7 @@ public interface Visitor {
 우선 모든 `방문 대상의 클래스`를 하나의 Element 인터페이스로 묶기 위해 인터페이스를 만든다.
 또한, 방문하여 `수정을 가할 클래스`는 Visitor 인터페이스로 묶기게 되는데, 해당 클래스의 visit 메서드는 모든 방문 대상의 구현 클래스를 방문할 수 있어야 한다.
 
-```java:HtmlTag.java
+```java title="HtmlTag.java"
 public abstract class HtmlTag implements Element {
   public String getTagName() {
     throw new UnsupportedOperationException();
@@ -47,7 +47,7 @@ public abstract class HtmlTag implements Element {
 
 `구현할 방문 대상의 클래스`는 모두 HtmlTag를 상속받게 되는데, 이 부분은 Composite pattern과 동일하다.
 
-```java:HtmlElement.java
+```java title="HtmlElement.java"
 public class HtmlElement extends HtmlTag {
   private String tagName;
   private String startTag;
@@ -70,7 +70,7 @@ public class HtmlElement extends HtmlTag {
 }
 ```
 
-```java:HtmlParentElement.java
+```java title="HtmlParentElement.java"
 public class HtmlParentElement extends HtmlTag {
   private String tagName;
   private String startTag;
@@ -96,7 +96,7 @@ public class HtmlParentElement extends HtmlTag {
 `방문 대상의 구현 클래스`를 HtmlTag(Element)를 상속받아 만들어준다.
 이 역시 인터페이스를 HtmlTag로 통일하기 위함이므로 Composite pattern과 동일하다.
 
-```java:ClassNameVisitor.java
+```java title="ClassNameVisitor.java"
 public class ClassNameVisitor implements Visitor {
   @override
   public void visit(HtmlElement element) {
@@ -110,7 +110,7 @@ public class ClassNameVisitor implements Visitor {
 } 
 ```
 
-```java:StyleVisitor.java
+```java title="StyleVisitor.java"
 public class StyleVisitor implements Visitor {
   @override
   public void visit(HtmlElement element) {
@@ -126,7 +126,7 @@ public class StyleVisitor implements Visitor {
 
 그리고 `수정을 가할 클래스`를 Visitor를 상속받아 만들어준다.
 
-```java:.java {12-17}
+```java title=".java" {12-17}
 psvm() {
   HtmlTag parentTag = new HtmlParentElement("<div>");
   HtmlTag cTag1 = new HtmlElement("<p>");

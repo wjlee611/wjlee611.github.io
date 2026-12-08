@@ -19,7 +19,7 @@ date: 2023-09-11 09:09:28
 오리 시뮬레이터를 만든다고 가정해보자.
 그렇다면 일단 오리 객체를 만들어야 할 것이다.
 
-```java:Duck.java {5}
+```java title="Duck.java" {5}
 class Duck() {
   quack() {};
   swim() {};
@@ -31,7 +31,7 @@ class Duck() {
 
 그리고 여러 종류의 오리는 이 `Duck` 클래스를 상속받아서 사용하면 될 것이다.
 
-```java:Ducks.java {2-3, 7-8}
+```java title="Ducks.java" {2-3, 7-8}
 class MallardDuck extends Duck {
   @override
   display() {};
@@ -51,7 +51,7 @@ _e.g. MallardDuck is a Duck_
 
 이제 고무 오리를 만들어보자.
 
-```java:Ducks.java {4-7}
+```java title="Ducks.java" {4-7}
 class RubberDuck extends Duck {
   @override
   display() {}
@@ -72,7 +72,7 @@ DecoyDuck을 또 만든다면?
 
 이 때, `interface`를 사용하면 이 문제를 해결할 수 있다.
 
-```diff-java:DucksWithInterfece.java {12, 18}
+```diff lang="java" title="DucksWithInterfece.java" {12, 18}
   class Duck() {
     swim() {};
     display() {};
@@ -112,7 +112,7 @@ MallardDuck, RedheadDuck 두 오리 모두 같은 quack 메서드로 동작해�
 
 이를 해결하기 위해서는 인터페이스의 다형성의 원리를 이용하는게 좋다.
 
-```diff-java:DucksWithPolymorphism.java {18, 20-24}
+```diff lang="java" title="DucksWithPolymorphism.java" {18, 20-24}
   interface QuackBehavior {
     quack();
   }

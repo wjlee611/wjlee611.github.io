@@ -16,7 +16,7 @@ date: 2023-10-10 14:45:26
 
 버튼 1 - ON을 누르면 tv가 켜지고 OFF를 누르면 꺼지고,
 
-```java:TV.java
+```java title="TV.java"
 public class TV {
   private boolean isOn;
   private int channel;
@@ -44,7 +44,7 @@ public class TV {
 
 이런 경우에 보통의 경우 `if - else`로 처리하는 경우가 많을 것이다.
 
-```java:Example
+```java title="Example"
 if (버튼 1 - ON) {
   tv.on();
 } else if (버튼 2 - OFF) {
@@ -61,13 +61,13 @@ if (버튼 1 - ON) {
 Command Pattern의 기본적인 아이디어는 모든 기능 요청들을 `하나의 명령어(Command)`로서 관리하여 은닉화 하는데에 있다.
 바로 코드를 보며 이해해보자.
 
-```java:Command.java
+```java title="Command.java"
 public interface Command {
   public void execute();
 }
 ```
 
-```java:TVOnCommand.java {1, 8-10}
+```java title="TVOnCommand.java" {1, 8-10}
 public class TVOnCommand implements Command {
   TV tv;
 
@@ -84,7 +84,7 @@ public class TVOnCommand implements Command {
 모든 명령어는 무조건 `execute()`로 실행하고, 각 명령어의 실행 방법은 그 명령어가 어떤 장치를 조작하는지에 따라 다르게 구현한다.
 따라서 이렇게 구현한다면 TV를 켜든 끄든 전등을 제어하든 모든 명령은 `execute()`를 호출하면 되는 것이다.
 
-```java:RemoteController.java {2-3}
+```java title="RemoteController.java" {2-3}
 public class RemoteController {
   Command[] onCommands;
   Command[] offCommands;
@@ -122,7 +122,7 @@ public class RemoteController {
 명령어 인터페이스를 이용해 하나로 구현하면 다른 기능을 추가하고 싶을 때도 용이하다.
 예로 들어 undo 기능을 구현해보자.
 
-```diff-java:Command.java
+```diff lang="java" title="Command.java"
   public interface Command {
     public void execute();
 +   public void undo();
@@ -131,7 +131,7 @@ public class RemoteController {
 
 그럼 각 명령어에서 수행할 undo 기능을 추가만 하면 된다.
 
-```diff-java:TVOnCommand.java
+```diff lang="java" title="TVOnCommand.java"
   public class TVOnCommand implements Command {
     TV tv;
 
@@ -151,7 +151,7 @@ public class RemoteController {
 
 그렇다면 컨드롤러의 구현은 이렇게만 수정되면 undo 기능을 쉽게 구현할 수 있게된다!
 
-```diff-java:RemoteController.java
+```diff lang="java" title="RemoteController.java"
   public class RemoteController {
     Command[] onCommands;
     Command[] offCommands;
@@ -177,7 +177,7 @@ public class RemoteController {
 
 undo 뿐만 아니라, 매크로 기능과 같은 서드파티 기능도 쉽게 구현할 수 있을 것이다.
 
-```java:MacroCommand.java
+```java title="MacroCommand.java"
 public class MacroCommand implements Command {
   Command[] commands;
 

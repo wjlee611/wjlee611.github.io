@@ -29,7 +29,7 @@ date: 2023-09-25 14:55:30
 
 ### caching
 
-```dart:.dart
+```dart title=".dart"
 class Singleton {
   static final Singleton _instance = Singleton._internal();
 
@@ -58,7 +58,7 @@ void main() {
 하지만 이런 사용용법은 의미가 없어보입니다.
 차라리 아래의 예시가 더 의미 있어보입니다.
 
-```dart:.dart
+```dart title=".dart"
 class SingletonLog {
   final String value;
 
@@ -124,7 +124,7 @@ void main() {
 
 그럼 2번도 알아봐야겠죠?
 
-```dart:.dart
+```dart title=".dart"
 class Human {
   final String name;
 
@@ -168,7 +168,7 @@ _(상태나 이벤트를 클래스로 관리할 때 유용해 보이네요!)_
 
 예시를 봐야겠죠?
 
-```dart:.dart {7-10}
+```dart title=".dart" {7-10}
 class Human {
   final String name;
 
@@ -207,7 +207,7 @@ dart에선 이를 가능케 하는 키워드가 `get`, `set` 입니다.
 
 공식문서에 있는 코드를 분석해봅시다.
 
-```dart:.dart
+```dart title=".dart"
 class Rectangle {
   double left, top, width, height;
 
@@ -246,7 +246,7 @@ set은 이 가상의 멤버변수를 위해 처리해야 하는 기능을 함수
 하지만, 개인적으로 `인터페이스`를 구현할 때 역시 get의 적절한 사용처라고 개인적으로 생각합니다.
 예를 들어봅시다.
 
-```dart:.dart {2}
+```dart title=".dart" {2}
 abstract class IColor {
   String get color;
 }
@@ -285,7 +285,7 @@ void main() {
 dart는 `null-safety` 언어이기 떄문에, get 키워드가 없다면 **abstract class라 하더라도 멤버변수를 초기화** 해줘야만 합니다.
 그러면 코드가 아래처럼 복잡해지겠죠.
 
-```diff-dart:.dart {2}
+```diff lang="dart" title=".dart" {2}
   abstract class IColor {
     String color;
 
@@ -326,7 +326,7 @@ _(return 키워드는 여기서 사용 불가합니다)_
 
 예시를 살펴봅시다.
 
-```dart:.dart
+```dart title=".dart"
 Future<int> sumStream(Stream<int> stream) async {
   var sum = 0;
   await for (final value in stream) {
@@ -392,7 +392,7 @@ Stream 역시 비동기로 처리되는 **일련**의 연산이라는 것을 알
 
 이 떄, extends와 implements의 **중간 포지션**에 위치한 키워드가 with이고, with은 mixin을 받을 수 있습니다.
 
-```dart:.dart
+```dart title=".dart"
 mixin SwimBehabior {
   void swim() {
     print('swim');
@@ -433,7 +433,7 @@ void main() {
 
 이런 상황이 생길 가능성이 있는 코드는 mixin 보단 `Strategy pattern`으로 구현하는 것이 더 좋습니다.
 
-```dart:.dart {18, 22-24}
+```dart title=".dart" {18, 22-24}
 abstract class SwimBehavior {
   void swim();
 }

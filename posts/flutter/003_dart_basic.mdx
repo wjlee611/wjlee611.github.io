@@ -18,7 +18,7 @@ date: 2023-09-14 17:41:23
 
 변수 네이밍 방법은 다음과 같습니다.
 
-```dart:.dart
+```dart title=".dart"
   <제어자> <타입> <변수이름> = <값>;
 ```
 
@@ -79,7 +79,7 @@ dart는 사실 js를 대체하기 위해 나온 언어라고 합니다.
 
 보통 함수의 파라미터는 아래와 같이 작성하곤 합니다.
 
-```dart:.dart
+```dart title=".dart"
   void myFunction(int num) {
     ...
   }
@@ -92,7 +92,7 @@ dart는 사실 js를 대체하기 위해 나온 언어라고 합니다.
 
 그렇기에 `named parameter` 기능을 제공합니다. (마치 js에서 객체를 인자로 넘기 듯)
 
-```dart:.dart
+```dart title=".dart"
   void myFunction({required int myNum}) {
     ...
   }
@@ -104,7 +104,7 @@ dart는 사실 js를 대체하기 위해 나온 언어라고 합니다.
 
 물론, 위 두 방식을 `혼합`하여 사용할 수도 있습니다.
 
-```dart:.dart
+```dart title=".dart"
   void myFunction(String str, {required int val}) {
     ...
   }
@@ -118,7 +118,7 @@ dart는 사실 js를 대체하기 위해 나온 언어라고 합니다.
 
 ### constructor
 
-```dart:.dart
+```dart title=".dart"
 class Car {
   final String color;
   int wheels;
@@ -137,7 +137,7 @@ class Car {
 
 ### named constructor
 
-```dart:.dart
+```dart title=".dart"
 Car {
   final String color;
   late int wheels;
@@ -159,7 +159,7 @@ Car {
 `final` 멤버변수는 생성자 body에서 값을 지정할 수 없기에 저런식으로 표현했는데요,
 `initializer list`를 이용하면 final 멤버변수도 생성자 호출시 별도로 처리할 수 있습니다.
 
-```dart:.dart
+```dart title=".dart"
 class Car {
   final String color;
   final int wheels;
@@ -178,7 +178,7 @@ initializer **list**에서 알 수 있듯 `wheels = 4` 와 같은 initializer를
 
 ### redirecting constructor
 
-```dart:.dart
+```dart title=".dart"
 class Car {
   final String color;
   final int wheels;

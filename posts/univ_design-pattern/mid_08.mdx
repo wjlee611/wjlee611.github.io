@@ -36,7 +36,7 @@ date: 2023-10-21 18:52:08
 
 위의 상황을 코드로 구현하며 알아보자.
 
-```java:Beverage.java {9-10}
+```java title="Beverage.java" {9-10}
 public class Beverage {
   final void prepareRecipe() {
     boilWater();
@@ -58,7 +58,7 @@ public class Beverage {
 }
 ```
 
-```java:Cafe.java
+```java title="Cafe.java"
 public class Coffee extends Beverage {
   public void brew() {
     // Brew coffee in Boiling water
@@ -97,7 +97,7 @@ public class Tea extends Beverage {
 
 sort에서도 이와 비슷한 기능이 있다.
 
-```java:MergeSort.java {5}
+```java title="MergeSort.java" {5}
 private static void mergeSort(Object src[], Object dest[],
                     int low, int high, int off) {
   for (int i=low; i<high; i++) {

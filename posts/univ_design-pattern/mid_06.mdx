@@ -19,7 +19,7 @@ date: 2023-10-11 17:13:25
 
 예를 들어보기 위해 우리의 오랜 친구(?) Duck 시뮬레이터를 다시 불러와보자.
 
-```java:Duck.java
+```java title="Duck.java"
 public interface Duck {
   public void quack();
   public void fly();
@@ -28,7 +28,7 @@ public interface Duck {
 
 이제 새로운 동물을 시뮬레이터에 추가해보자. 바로 Turkey!
 
-```java:Turkey.java
+```java title="Turkey.java"
 public interface Turkey {
   public void gobble();
   public void fly();
@@ -39,7 +39,7 @@ public interface Turkey {
 따라서 기존에 많은 곳에서 사용되었던 quack() 메서드를 사용하는 곳에선 Turkey 인터페이스를 구현한 클래스의 인스턴스를 사용할 수가 없게된다.
 이 경우 **코드의 재사용성**을 높이기 위해 `Adapter`를 구현해서 사용하게 된다!
 
-```java:TurkeyAdapter.java {1 8-10}
+```java title="TurkeyAdapter.java" {1 8-10}
 public class TurkeyAdapter implements Duck {
   Turkey turkey;
 
@@ -60,7 +60,7 @@ public class TurkeyAdapter implements Duck {
 이렇게 TurkeyAdapter를 만들어주면 이 어댑터의 인스턴스는 Duck 취급을 받기에 quack() 메서드를 사용하는 부분에 이 인스턴스를 넣을 수 있다.
 즉, Turkey를 Duck 처럼 사용할 수 있다는 뜻이다!
 
-```java:DuckSimulator.java {6}
+```java title="DuckSimulator.java" {6}
 public class DuckSimulator {
   public static void main(String[] args) {
     MallardDuck duck = new MallardDuck(); // implement Duck
@@ -83,14 +83,14 @@ java에서 일련의 객체를 나타낼 때 `Iterator`를 많이들 사용하�
 버전업이 되고 Iterator를 사용하는게 권장됐는데, legacy system에서는 아직도 Enumerators를 사용했기에 이를 강제할 수는 없었다.
 따라서 이를 위해 EnumerationAdapter를 만들었다고 한다.
 
-```java:Enumerators.java
+```java title="Enumerators.java"
 public interface Enumerators {
   public boolean hasMoreElements();
   public T nextElement();
 }
 ```
 
-```java:Iterator.java
+```java title="Iterator.java"
 public interface Iterator {
   public boolean hasNext();
   public T next();
@@ -98,7 +98,7 @@ public interface Iterator {
 }
 ```
 
-```java:EnumerationAdapter.java
+```java title="EnumerationAdapter.java"
 public class EnumerationAdapter implements Iterator {
   Enumerators enumerators;
 

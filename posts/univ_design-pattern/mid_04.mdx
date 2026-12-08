@@ -15,7 +15,7 @@ date: 2023-10-08 21:31:14
 
 ## Singleton Pattern
 
-```java:Singleton.java {2, 4} showLineNumbers
+```java title="Singleton.java" {2, 4} showLineNumbers
   public class Singleton {
     private static Singleton _instance;
 
@@ -43,7 +43,7 @@ date: 2023-10-08 21:31:14
 
 이런 경우를 막기 위해서 getInstance()는 `동기화 처리`를 해주는 편이 좋다.
 
-```java:Singleton.java {2}
+```java title="Singleton.java" {2}
 public class Singleton {
   private static Singleton _instance = new Singleton();
   ...
@@ -53,7 +53,7 @@ public class Singleton {
 이렇게 하면 프로그램 실행시점에 인스턴스가 생성되어 반드시 1개의 인스턴스만 생성할 수 있다.
 하지만, 해당 클래스의 생성시점을 제어할 수 없기에 프로그램 성능이 저하되는 문제가 발생할 수 있다.
 
-```java:Singleton.java {6}
+```java title="Singleton.java" {6}
   public class Singleton {
     private static Singleton _instance;
 
@@ -72,7 +72,7 @@ java처럼 동기화 키워드를 제공하는 경우 인스턴스를 생성하�
 하지만 이 경우에도 해당 함수가 매우 무거운 기능을 수행하는 경우에는 동기화 시간이 매우 길어져 성능 저하의 원인이 될 수 있다.
 
 
-```java:Singleton.java {6}
+```java title="Singleton.java" {6}
   public class Singleton {
     private volatile static Singleton _instance;
 

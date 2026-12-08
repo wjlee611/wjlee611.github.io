@@ -1,0 +1,33 @@
+---
+import { getCollection, render } from 'astro:content';
+import YT from '../../../components/YT.astro';
+import '../../../styles/global.css';
+import 'katex/dist/katex.min.css';
+
+export async function getStaticPaths() {
+  const posts = await getCollection('posts', (p) => !p.data.draft);
+  return posts.map((post) => {
+    const [category, file] = post.id.split('/');
+    return { params: { category, file }, props: { post } };
+  });
+}
+
+const { post } = Astro.props;
+const { Content } = await render(post);
+---
+
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{post.data.title}</title>
+  </head>
+  <body>
+    <article class="prose dark:prose-invert mx-auto max-w-prose px-4 py-8">
+      <header>
+        <p class="text-3xl font-bold">{post.data.title}</p>
+      </header>
+      <Content components={{ YT }} />
+    </article>
+  </body>
+</html>

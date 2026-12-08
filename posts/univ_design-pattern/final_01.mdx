@@ -23,7 +23,7 @@ Iterator pattern으로 구현된 자료구조에 접근할 때의 문제점은, 
 이런 순차탐색에서의 불편함을 없애고자, leaf, inner node **모두 동일한 `component class`를 구현**하는 방식을 Composite Pattern 이라고 한다.
 예시 코드를 살펴보자.
 
-```java:MenuComponent.java
+```java title="MenuComponent.java"
 public abstract class MenuComponent {
   // For inner node
   public void add(MenuComponent c) {
@@ -49,7 +49,7 @@ public abstract class MenuComponent {
 이제 leaf, inner node에서 위 클래스를 extends 하여 구현하면 모두 동일한 인터페이스(메서드)를 갖게되어 Iterator를 이용한 순차탐색이 가능해진다.
 (Iterator\<MenuComponent\> 이런 느낌)
 
-```java:MenuItem.java
+```java title="MenuItem.java"
 // leaf node
 public class MenuItem extends MenuComponent {
   String name;
@@ -73,7 +73,7 @@ public class MenuItem extends MenuComponent {
 이런식으로 필요한 메서드만 override 해서 사용하면 된다.
 만약, override하지 않은 메서드를 호출한다면 UnsupportedOperationException이 발생하는 것이다.
 
-```java:Menu.java
+```java title="Menu.java"
 public class Menu extends MenuComponent {
   ArrayList menuComponents = new ArrayList();
   String name;

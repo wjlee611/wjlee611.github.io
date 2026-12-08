@@ -24,7 +24,7 @@ date: 2024-03-02 22:45:42
 
 해당 파일에서 하단에 `flavorizr` 필드를 작성합니다.
 
-```yaml:pubspec.yaml {4, 18}
+```yaml title="pubspec.yaml" {4, 18}
   # Flavor settings
   flavorizr:
     flavors:
@@ -68,7 +68,7 @@ date: 2024-03-02 22:45:42
 
 pubspec.yaml 작성을 완료했다면, 아래의 명령어를 사용하면 자동 빌드됩니다.
 
-```bash:bash
+```bash title="bash"
   dart run flutter_flavorizr
 ```
 
@@ -78,7 +78,7 @@ pubspec.yaml 작성을 완료했다면, 아래의 명령어를 사용하면 자�
 - **main_prod.dart**
   prod 빌드 환경에 맞는 초기 세팅을 진행하는 파일입니다.
 
-  ```dart:main_prod.dart {1, 9}
+  ```dart title="main_prod.dart" {1, 9}
     // Import from prod dependency
     import 'package:flutter/material.dart';
 
@@ -96,7 +96,7 @@ pubspec.yaml 작성을 완료했다면, 아래의 명령어를 사용하면 자�
 - **main_dev.dart**
   dev 빌드 환경에 맞는 초기 세팅을 진행하는 파일입니다.
 
-  ```dart:main_dev.dart {1, 9}
+  ```dart title="main_dev.dart" {1, 9}
     // Import from dev dependency
     import 'package:flutter/material.dart';
 
@@ -114,7 +114,7 @@ pubspec.yaml 작성을 완료했다면, 아래의 명령어를 사용하면 자�
 - **flavors.dart**
   flavor 관련 static field를 관리하는 클래스 파일입니다.
 
-  ```dart:flavors.dart
+  ```dart title="flavors.dart"
     enum Flavor {
       dev,
       prod,
@@ -145,7 +145,7 @@ pubspec.yaml 작성을 완료했다면, 아래의 명령어를 사용하면 자�
 
 디버깅 시 아래의 명령어를 사용해서 실행할 수 있습니다.
 
-```bash:bash
+```bash title="bash"
   flutter run --flavor prod -t lib/main_prod.dart
   flutter run --flavor dev -t lib/main_dev.dart
 ```
@@ -154,7 +154,7 @@ pubspec.yaml 작성을 완료했다면, 아래의 명령어를 사용하면 자�
 
 우선, 프로젝트 폴더에서 `.vscode` 폴더를 생성, 내부에 아래의 파일을 추가합니다.
 
-```json:launch.json
+```json title="launch.json"
   {
     "configurations": [
       {
@@ -188,7 +188,7 @@ flavor의 주된 사용 목적에는 prod, dev 에서의 API endpoint를 다르�
 
 우선 코드 전문부터 보겠습니다.
 
-```dart:config.dart {5, 8, 29}
+```dart title="config.dart" {5, 8, 29}
   import 'package:child_goods_store_flutter/constants/networks.dart';
   import 'package:child_goods_store_flutter/flavors.dart';
 
@@ -244,7 +244,7 @@ firebase의 `google-services.json`이나, `GoogleService-Info.plist`를 빌드 �
 
 다음은 프로젝트 폴더에서 아래의 CLI 명령어를 실행하여 firebase 프로젝트에 flutter 앱을 추가해줍니다.
 
-```bash:bash
+```bash title="bash"
   flutterfire config \      
   --project=firebase_project_name \
   --ios-bundle-id=bundle.id.appName \
@@ -255,7 +255,7 @@ firebase의 `google-services.json`이나, `GoogleService-Info.plist`를 빌드 �
 
 1. 만약 **같은** firebase 프로젝트에 dev 빌드 환경의 앱을 추가하려면 아래의 명령어를 입력하면 됩니다.
 
-    ```bash:bash {3-4}
+    ```bash title="bash" {3-4}
       flutterfire config \      
       --project=firebase_project_name \
       --ios-bundle-id=dev.bundle.id.appName \
@@ -269,7 +269,7 @@ firebase의 `google-services.json`이나, `GoogleService-Info.plist`를 빌드 �
 
 2. 만약 **다른** firebase 프로젝트에 dev 빌드 환경의 앱을 추가하려면 아래의 명령어를 입력하면 됩니다.
 
-    ```bash:bash {2}
+    ```bash title="bash" {2}
       flutterfire config \      
       --project=dev_firebase_project_name \
       --ios-bundle-id=dev.bundle.id.appName \
@@ -285,7 +285,7 @@ firebase의 `google-services.json`이나, `GoogleService-Info.plist`를 빌드 �
 
 이제 `google-services.json`, `GoogleService-Info.plist` 파일을 다운로드 받아 `pubspec.yaml` 파일에 적힌 경로에 각각 다운로드 합니다.
 
-```yaml:pubspec.yaml {11, 16, 25, 30}
+```yaml title="pubspec.yaml" {11, 16, 25, 30}
   # Flavor settings
   flavorizr:
     flavors:
@@ -322,14 +322,14 @@ firebase의 `google-services.json`이나, `GoogleService-Info.plist`를 빌드 �
 
 그리고 다시 아래의 명령어를 실행하면 알아서 firebase 환경 설정이 완료됩니다.
 
-```bash:bash
+```bash title="bash"
   dart run flutter_flavorizr
 ```
 
 <notice>
   반드시 관련 파일은 .gitignore에 추가하여 보안에 유의합시다.
 
-  ```md:.gitignore
+  ```md title=".gitignore"
     # Secret - Common
     lib/configs/firebase_options.dart
     lib/configs/firebase_options_dev.dart
@@ -349,7 +349,7 @@ firebase의 `google-services.json`이나, `GoogleService-Info.plist`를 빌드 �
 
 마지막으로 `main_prod.dart`, `main_dev.dart`에 초기화 설정을 해주면 끝입니다.
 
-```dart:main_prod.dart {1, 2}
+```dart title="main_prod.dart" {1, 2}
   // Import from prod dependency
   import 'package:child_goods_store_flutter/configs/firebase_options.dart';
   import 'package:firebase_core/firebase_core.dart';
@@ -372,7 +372,7 @@ firebase의 `google-services.json`이나, `GoogleService-Info.plist`를 빌드 �
   }
 ```
 
-```dart:main_dev.dart {1, 2}
+```dart title="main_dev.dart" {1, 2}
   // Import from dev dependency
   import 'package:child_goods_store_flutter/configs/firebase_options_dev.dart';
   import 'package:firebase_core/firebase_core.dart';
@@ -418,7 +418,7 @@ firebase의 `google-services.json`이나, `GoogleService-Info.plist`를 빌드 �
 
 2. 아래 명령어로 pod 업데이트, depencency 초기화 및 재설치
 
-    ```bash:bash
+    ```bash title="bash"
       cd ios/
       sudo gem update cocoapods --pre
       pod update
@@ -429,7 +429,7 @@ firebase의 `google-services.json`이나, `GoogleService-Info.plist`를 빌드 �
 
 3. flavorizr 명령어 재실행
 
-    ```bash:bash
+    ```bash title="bash"
       dart run flutter_flavorizr
     ```
 
@@ -439,12 +439,12 @@ firebase의 `google-services.json`이나, `GoogleService-Info.plist`를 빌드 �
 
 5. 아래의 파일의 include가 아래와 같이 작성되어있는지 확인
 
-    ```c:ios/Flutter/Debug.xcconfig
+    ```c title="ios/Flutter/Debug.xcconfig"
       #include? "Pods/Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"
       #include "Generated.xcconfig"
     ```
 
-    ```c:ios/Flutter/Release.xcconfig
+    ```c title="ios/Flutter/Release.xcconfig"
       #include? "Pods/Target Support Files/Pods-Runner/Pods-Runner.release.xcconfig"
       #include "Generated.xcconfig"
     ```

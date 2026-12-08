@@ -19,7 +19,7 @@ Mediator pattern은 모든 컴포넌트가 mediator와 1:1 관계를 갖도록 �
 
 ## Mediator Pattern
 
-```java:MachineMediator.java
+```java title="MachineMediator.java"
 public interface MachineMediator {
   public void start();
   public void wash();
@@ -32,7 +32,7 @@ public interface MachineMediator {
 
 우선 여러 컴포넌트가 수행하는 역할의 집약체인 기계가 수행해야 할 기능들을 mediator 인터페이스로 묶어줍니다.
 
-```java:Colleague.java 
+```java title="Colleague.java" 
 public class Colleague {
   public void setMediator(MachineMediator mediator);
 }
@@ -40,7 +40,7 @@ public class Colleague {
 
 그리고, 여러 컴포넌트가 mediator와 종속성을 갖도록 하기 위해 colleague 인터페이스를 만들어줍니다.
 
-```java:Button.java
+```java title="Button.java"
 public class Button implements Colleague {
   private MachineMediator mediator;
 
@@ -55,7 +55,7 @@ public class Button implements Colleague {
 }
 ```
 
-```java:Machine.java
+```java title="Machine.java"
 public class Machine implements Colleague {
   private MachineMediator mediator; 
 
@@ -75,7 +75,7 @@ public class Machine implements Colleague {
 
 그리고 각 컴포넌트에서 각각 기계가 수행해야 할 기능을 mediator 인터페이스와 연결해줍니다.
 
-```java:CottonMediator.java
+```java title="CottonMediator.java"
 public class CottonMediator implements MachineMediator {
   private final Machine machine;
   private final Heater heater;

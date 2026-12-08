@@ -38,7 +38,7 @@ date: 2024-01-17 15:08:21
 
 이 때, ValueNotifier는 **ValueListenable의 구현체**이기 때문에 ValueNotifier를 인자로 넘겨주면 이 빌더 위젯이 ValueNotifier 상태가 변화하면 알아서 이 부분만 재랜더링 하게 되는 것입니다.
 
-```dart:value_listenable_builder.dart
+```dart title="value_listenable_builder.dart"
 @override
 void didUpdateWidget(ValueListenableBuilder<T> oldWidget) {
   super.didUpdateWidget(oldWidget);
@@ -64,7 +64,7 @@ void _valueChanged() {
 
 ### 컨트롤러
 
-```dart:myinfo_screen.dart {4, 5}
+```dart title="myinfo_screen.dart" {4, 5}
 class _MyinfoScreenState extends State<MyinfoScreen> {
   static const double _expandedHeight = 250;
   static const double _appbarHeight = Sizes.size52;
@@ -84,7 +84,7 @@ dispose도 잊지 마세요!
 
 ### 위젯
 
-```dart:myinfo_screen.dart {6, 19}
+```dart title="myinfo_screen.dart" {6, 19}
 override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -118,7 +118,7 @@ override
 
 ### 이벤트 리스너
 
-```dart:myinfo_screen.dart
+```dart title="myinfo_screen.dart"
 void _scrollListener() {
   const ratio = 0.3;
   if (_expandedHeight - _appbarHeight * ratio > _scrollController.offset) {

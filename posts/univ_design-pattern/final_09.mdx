@@ -18,7 +18,7 @@ java의 경우에는 clone() 메서드를 이용해서 객체를 deep copy할 �
 
 ## Prototype Pattern
 
-```java:Prototype.java
+```java title="Prototype.java"
 public interface Prototype extends Cloneable {
   public AccessControl clone() throws CloneNotSupportedException;
 }
@@ -32,7 +32,7 @@ java에서는 객체를 clone할 때는 Cloneable marker interface를 상속받�
   clone() 메서드는 최상위 클래스 Object 클래스로부터 상속받을 수 있다.
 </tip>
 
-```java:AccessControl.java
+```java title="AccessControl.java"
 public class AccessControl implements Prototype {
   private final String controlLevel;
   private String access;
@@ -57,7 +57,7 @@ public class AccessControl implements Prototype {
 
 그리고 prototype pattern으로 생성할 클래스는 Prototype 인터페이스를 구현하여 만든다.
 
-```java:AccessControlProvider.java {13}
+```java title="AccessControlProvider.java" {13}
 public class AccessControlProvider {
   private static Map<String, AccessControl> new HashMap<String, AccessControl>();
   static {

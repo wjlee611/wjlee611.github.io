@@ -34,7 +34,7 @@ FCM을 구현하는데 있어, FCM 세팅이나 수신하는 방법에 대한 �
 
     앱이 화면위에서 실행중인 경우에 해당하며, 수신 방법은 다음과 같습니다.
 
-    ```dart:.dart
+    ```dart title=".dart"
       FirebaseMessaging.onMessage.listen(listenFCM);
 
       void listenFCM(RemoteMessage? message) { ... }
@@ -45,7 +45,7 @@ FCM을 구현하는데 있어, FCM 세팅이나 수신하는 방법에 대한 �
     앱이 죽지는 않았지만 화면위에 없는 경우. 
     즉, 태스크매니져 상에만 존재하는 백그라운드 상태에 해당하며, 수신 방법은 다음과 같습니다.
 
-    ```dart:.dart
+    ```dart title=".dart"
       FirebaseMessaging.onMessageOpenedApp.listen(listenFCM);
 
       void listenFCM(RemoteMessage? message) { ... }
@@ -55,7 +55,7 @@ FCM을 구현하는데 있어, FCM 세팅이나 수신하는 방법에 대한 �
 
     앱이 완전히 종료된 상태에 해당하며, 수신 방법은 다음과 같습니다.
 
-    ```dart:.dart
+    ```dart title=".dart"
       FirebaseMessaging.onBackgroundMessage(onBackgroundMessage);
       ...
       Future<void> onBackgroundMessage(RemoteMessage message) async { ... }
@@ -80,7 +80,7 @@ FCM을 구현하는데 있어, FCM 세팅이나 수신하는 방법에 대한 �
 
 Cubit에서 관리할 상태 클래스를 우선 정의합니다.
 
-```dart:fcm_cubit.dart
+```dart title="fcm_cubit.dart"
 class FCMState extends Equatable {
   final FCMEvent state;
   final String? body;
@@ -135,7 +135,7 @@ class FCMState extends Equatable {
 
 다음으로 위에서 언급했던 fore/background는 Cubit 생성자에서 스트림을 구독받도록 구현합니다.
 
-```dart:fcm_cubit.dart
+```dart title="fcm_cubit.dart"
 class FCMCubit extends Cubit<FCMState> {
   final String _fcmToken;
 
@@ -178,7 +178,7 @@ class FCMCubit extends Cubit<FCMState> {
 
 이제 main에서 FCM Token과 권한 요청, terminate의 동작을 정의하도록 합니다.
 
-```dart:main.dart
+```dart title="main.dart"
 RemoteMessage? bgMessage;
 
 void main() async {
@@ -219,7 +219,7 @@ Future<void> _onBackgroundMessage(RemoteMessage message) async {
 
 이제 FCMCubit을 BuildContext에 등록을 시킵시다.
 
-```dart:main.dart
+```dart title="main.dart"
 class MyApp extends StatelessWidget {
   final String fcmToken;
   final RemoteMessage? bgMessage;
@@ -256,7 +256,7 @@ class MyApp extends StatelessWidget {
 
 ### 결과물
 
-```dart:.dart {1}
+```dart title=".dart" {1}
 BlocListener<FCMCubit, FCMState>(
   listener: (context, state) {
     if (state.data?.code == "10000") {
@@ -274,7 +274,7 @@ BlocListener<FCMCubit, FCMState>(
 ```
 FCM이 수신될 경우, `BlocListener<FCMCubit, FCMState>`를 통해 FCM에 의한 state에 접근할 수 있고,
 
-```dart:.dart {6}
+```dart title=".dart" {6}
 BlocProvider(
   create: (context) => SignalStateBloc(
     homeSignalBoxRepository: context.read<HomeSignalBoxRepository>(),

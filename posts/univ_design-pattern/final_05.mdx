@@ -19,7 +19,7 @@ date: 2023-12-07 11:17:12
 
 ## Bridge Pattern
 
-```java:Product.java
+```java title="Product.java"
 public interface Product {
   public String productName();
   public void produce();
@@ -29,7 +29,7 @@ public interface Product {
 유연한 확장을 위해 인터페이스를 정의한다.
 자동차의 부품에 해당하는 부분이다.
 
-```java:CentralLocking.java
+```java title="CentralLocking.java"
 public class CentralLocking implements Product {
   private final String productName;
 
@@ -39,7 +39,7 @@ public class CentralLocking implements Product {
   // override methods
 }
 ```
-```java:GearLocking.java
+```java title="GearLocking.java"
 public class GearLocking implements Product {
   private final String productName;
 
@@ -52,7 +52,7 @@ public class GearLocking implements Product {
 
 그리고, 여러 사람이 인터페이스에 맞게 부품을 개발한다.
 
-```java:Car.java {2}
+```java title="Car.java" {2}
 public abstract class Car {
   private final Product product;
   private final String carType;
@@ -71,7 +71,7 @@ public abstract class Car {
 
 이 때, product를 인터페이스로 만들었기에 유연한 확장과, Car과 독립적으로 product를 개발할 수 있게되는데, 이것이 Bridge pattern 이다.
 
-```java:Motoren.java {8}
+```java title="Motoren.java" {8}
 public class Motoren extends Car {
   public Motoren(Product product, Strint carType) {
     super(product, carType);

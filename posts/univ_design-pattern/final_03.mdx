@@ -41,7 +41,7 @@ api 통신하는 방법으로도 구현할 수 있겠지만, 이번엔 Java에�
 Remote는 Java에서 제공하는 인터페이스로 내부에 어떠한 메서드도 없다.
 즉, Marker interface로서 JVM에게 이 클래스는 RMI 기능을 내포하고 있음을 알려주는 역할로 사용하게 된다.
 
-```java:GumballMachineRemote.java
+```java title="GumballMachineRemote.java"
 public interface GumballMachineRemote extends Remote {
   public int getConut() throws RemoteException;
   public String getLocation() throws RemoteException;
@@ -56,7 +56,7 @@ public interface GumballMachineRemote extends Remote {
 
 그에 따라 상태 클래스도 약간의 변경이 필요하다.
 
-```diff-java:State.java
+```diff lang="java" title="State.java"
 - public interface State {
 + public interface State extends Serializable {
     public void insertQuarter();
@@ -68,7 +68,7 @@ public interface GumballMachineRemote extends Remote {
 
 Serializable 하는 이유는, 네트워크 통신을 할 때 객체를 직렬화해서 전송해야 하기 때문이다.
 
-```diff-java:GumballMachine.java
+```diff lang="java" title="GumballMachine.java"
 
 - public class GumballMachine {
 + public class GumballMachine extends UnicastRemoteObject implements GumballMachineRemote {
@@ -96,13 +96,13 @@ Serializable 하는 이유는, 네트워크 통신을 할 때 객체를 직렬�
 여기까지 코드를 수정하고 나면, 이제 원격에서 머신을 실행시키며 RMI 레지스트리에 등록을 해줘야 한다.
 따라서 우선 RMI 레지스트리를 활성화 시켜준다.
 
-```bash:shall
+```bash title="shall"
 $ rmiregistry
 ```
 
 그다음 원격 머신을 실행시켜준다.
 
-```java:RemoteMain.java
+```java title="RemoteMain.java"
 public class RemoteMain {
   public static void main(String args[]) {
     GumballMachineRemote gumballMachine = new GumballMachine(10, "my-location");
@@ -114,7 +114,7 @@ public class RemoteMain {
 여기서 rebind 메서드를 통해 레지스트리에 stub을 등록시켜 주는 것이다.
 하지만, stub을 생성 시켜주기위해 아래의 rmic (RMI Compliler) 명령어를 실행하여 만들고 난 뒤 해당 코드를 실행해야 한다.
 
-```bash:shall
+```bash title="shall"
 $ rmic RemoteMain
 $ java RemoteMain
 ```
@@ -122,7 +122,7 @@ $ java RemoteMain
 이렇게 하면 원격 저장소에 GumballMachineRemote의 stub가 레지스트리에 등록이 되었다!
 이제 클라이언트(모니터)에서 데이터를 받아보자.
 
-```java:GumballMonitor.java
+```java title="GumballMonitor.java"
 public class GumballMonitor {
   GumballMachineRemote machine;
 
@@ -139,7 +139,7 @@ public class GumballMonitor {
 }
 ```
 
-```java:MonitorMain.java
+```java title="MonitorMain.java"
 public class MonitorMain {
   public static void main(String args[]) {
     GumballMachineRemote machine = Naming.lookup("rmi://my-location/gumballMachine");

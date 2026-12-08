@@ -17,7 +17,7 @@ date: 2023-10-21 20:22:41
 만약 분업을 하는데 있어 사람 A는 List, B는 ArrayList를 사용했다고 해보자.
 이렇게 자료구조가 다를 경우, 순차탐색에 있어 코드의 구현이 달라진다.
 
-```java:.java
+```java title=".java"
 // List
 for (int i=0; i<myList.length; i++) {
   myList[i];
@@ -39,7 +39,7 @@ for (int i=0; i<myArrayList.size(); i++) {
 Data Collection을 순차적 접근이 필요할 때 그 방식을 Iterator와 같이 제공하는 디자인 패턴을 Iterator Pattern이라고 한다.
 위의 코드를 이 디자인 패턴을 적용해 개선해보자.
 
-```java:MyListIterator.java {5, 11}
+```java title="MyListIterator.java" {5, 11}
 public class MyListIterator implements Iterator {
   Object[] data;
   int position = 0;
@@ -63,7 +63,7 @@ public class MyListIterator implements Iterator {
 }
 ```
 
-```java:MyList.java {5, 11}
+```java title="MyList.java" {5, 11}
 public class MyList {
   ...
 
@@ -86,7 +86,7 @@ public class MyList {
   즉, Hashtable 자료구조는 myHashtable.values().iterator() 형식으로 Iterator를 얻을 수 있음.
 </tip>
 
-```java:.java
+```java title=".java"
 // List, ArrayList
 while (myIterator.hasNext()) {
   Object obj = myIterator.next();

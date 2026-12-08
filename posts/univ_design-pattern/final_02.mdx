@@ -18,7 +18,7 @@ Gumball machine은 다음과 같은 동작을 수행해야 할 것이다.
 
 개발 경험이 많이 없다면, 해당 동작을 함수 기반으로 작성할 것이다.
 
-```java:GumballMachine.java {9, 12-14}
+```java title="GumballMachine.java" {9, 12-14}
 public class GumballMachine {
   final static int SOLD_OUT = 0;
   final static int NO_QUARTER = 1;
@@ -54,7 +54,7 @@ public class GumballMachine {
 하지만, 상태별로 취해야 할 행동을 다르게 정의하고, 그렇게 정의된 상태를 갖도록 하는 디자인 패턴을 `State Pattern` 라고 하는데,
 말로 하면 이해가 어려우니 이번엔 상태, **State를 중심**으로한 코드 작성 방식을 살펴보자.
 
-```java:State.java
+```java title="State.java"
 public interface State {
   public void insertQuarter();
   public void ejectQuarter();
@@ -65,7 +65,7 @@ public interface State {
 
 우선 각 상태에서 수행해야 할 함수를 모아 State 인터페이스를 만들어주고, 각 상태는 State 인터페이스를 구현하는 방식으로 구현한다.
 
-```java:NoQuarterState.java {8-11}
+```java title="NoQuarterState.java" {8-11}
 public class NoQuarterState implements State {
   GumballMachine machine;
 
@@ -83,7 +83,7 @@ public class NoQuarterState implements State {
 
 이런식으로 상태에 따라 수행 가능한 기능을 구현하는 것이다.
 
-```diff-java:GumballMachine.java
+```diff lang="java" title="GumballMachine.java"
   public class GumballMachine {
 -   final static int SOLD_OUT = 0;
 -   final static int NO_QUARTER = 1;

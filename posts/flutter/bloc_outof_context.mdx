@@ -24,7 +24,7 @@ date: 2024-01-24 19:15:41
 
 하지만, 아래의 bloc 소스 코드를 살펴보겠습니다.
 
-```dart:bloc_builder.dart {9}
+```dart title="bloc_builder.dart" {9}
 class _BlocBuilderBaseState<B extends StateStreamable<S>, S>
     extends State<BlocBuilderBase<B, S>> {
   late B _bloc;
@@ -73,7 +73,7 @@ class AuthBlocSingleton {
 
 그리고, bloc에 종속성을 주입해야 하는 경우, 사용하기 전에 주입하도록 합시다.
 
-```dart:app_routes.dart
+```dart title="app_routes.dart"
 
 class _AppRoutesState extends State<AppRoutes> {
   late GoRouter _routerConfig;
@@ -112,7 +112,7 @@ BlocBuilder<AuthBloc, AuthState>(
 
 따라서 dio의 interceptor 클래스에서 아래와 같은 코드로 가능해집니다.
 
-```dart:auth_interceptor.dart {17}
+```dart title="auth_interceptor.dart" {17}
 class AuthInterceptor extends Interceptor {
   ...
   @override

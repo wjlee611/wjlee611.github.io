@@ -20,7 +20,7 @@ date: 2023-12-07 18:33:40
 
 파일의 포멧과 상관없는 파일을 읽는 로직을 개발해보자.
 
-```java:File.java
+```java title="File.java"
 public class File {
   private final String fileName;
   private final String fileType;
@@ -37,7 +37,7 @@ public class File {
 
 우선 모든 파일을 하나의 인터페이스로 다루기 위해 File 상위 클래스를 만든다.
 
-```java:Handler.java
+```java title="Handler.java"
 public interface Handler {
   public void setHandler(Handler handler);
   public void process(File file);
@@ -48,7 +48,7 @@ public interface Handler {
 그리고, 핸들링을 연쇄적으로 하기 위해 하나의 인터페이스로 묶어줘야 한다.
 따라서 핸들러 인터페이스를 만들어준다.
 
-```java:TextFileHandler.java {16-19}
+```java title="TextFileHandler.java" {16-19}
 public class TextFileHandler implements Handler {
   private Handler handler;
   private String handlerName;
@@ -79,7 +79,7 @@ public class TextFileHandler implements Handler {
 만약, 포멧이 맞다면, 이 핸들러에서 파일이 처리될 것이고,
 포멧이 맞지 않다면, setHandler로 등록된 다음 핸들러에게 파일의 처리를 인가할 것이다.
 
-```java:ReadFile.java {10-12}
+```java title="ReadFile.java" {10-12}
 public class ReadFile {
   public static void main(String[] args) {
     File file = new File("asd.mp4", "mp4", "~");

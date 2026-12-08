@@ -16,7 +16,7 @@ date: 2023-12-07 17:57:11
 
 예를 들어 회원정보를 받는 클래스를 만들어보자.
 
-```java:Form.java
+```java title="Form.java"
 public class Form {
   private String firstName;
   private String lastName;
@@ -38,7 +38,7 @@ public class Form {
 
 ## Builder Pattern
 
-```diff-java:Form.java {18, 28-36, 40-42}
+```diff lang="java" title="Form.java" {18, 28-36, 40-42}
   public class Form {
     private String firstName;
     private String lastName;
@@ -91,7 +91,7 @@ builder 클래스를 외부에도 만들 수 있지만, 여기선 이렇게도 �
 즉, 일반적인 방법으로 Form 클래스를 인스턴스화 할 수 없다.
 반드시 FormBuilder 클래스를 이용해서 인스턴스화 해야한다.
 
-```java:LoginForm.java
+```java title="LoginForm.java"
 public class LoginForm {
   public static void main(String[] args) {
     FormBuilder builder = new Form.FormBuilder("Woong", "dev");

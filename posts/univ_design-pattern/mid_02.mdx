@@ -15,7 +15,7 @@ date: 2023-09-11 10:33:19
 
 [**저번 포스트**](https://wjlee611.github.io/blog/univ_design-pattern/mid_01)에서 배운 `Strategy 디자인 패턴`을 이용해서 한 가지 예를 살펴보자.
 
-```java:WeatherData.java {7} showLineNumbers
+```java title="WeatherData.java" {7} showLineNumbers
 public class WeatherData {
   public void measurementsChanged() {
     float temp = getTemperature();
@@ -65,7 +65,7 @@ Observer Pattern의 정의는 다음과 같다.
 
 ### interface
 
-```java:IObserverPattern.java {1-5, 7-9}
+```java title="IObserverPattern.java" {1-5, 7-9}
 public interface Subject {
     public void registerObserver(Observer o);
     public void removeObserver(Observer o);
@@ -87,7 +87,7 @@ public interface DisplayElement {
 
 ### Subject class
 
-```diff-java:WeatherData.java {24, 35}
+```diff lang="java" title="WeatherData.java" {24, 35}
   public class WeatherData implements Subject {
 +   private ArrayList<Observer> observers;
 
@@ -147,7 +147,7 @@ Subject class의 역할은 Observer의 `구독과 해지`하는 역할을 담당
 
 ### Observer class
 
-```java:FutureDisplay.java {6-8}
+```java title="FutureDisplay.java" {6-8}
 public class FutureDisplay implements Observer, DisplayElement {
   private Subject weatherData;
 
@@ -182,7 +182,7 @@ _Subject의 observers 배열에 추가되어 관리됨_
 
 ### main (사용자 입장)
 
-```diff-java:WeatherStation.java {5-6}
+```diff lang="java" title="WeatherStation.java" {5-6}
   public class WeatherStation {
     public static void main(String[] args) {
       WeatherData weatherData = new WeatherData();

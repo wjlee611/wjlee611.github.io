@@ -39,7 +39,7 @@ date: 2023-09-15 11:24:20
 `Future` 객체는 지금 당장은 처리되지 않았지만, 미래에 처리가 완료될 데이터를 알려주는 객체입니다.
 예를 들어봅시다.
 
-```dart:.dart
+```dart title=".dart"
 Future<String> futureStr() async {
   print('do something');
   return Future.delayed(Duration(seconds: 2), () => 'future string');
@@ -80,7 +80,7 @@ async 키워드는 이 함수가 비동기 처리를 수행하는 함수임을 �
 
 그렇다면, main 함수를 async 키워드를 붙여 실행한다면 제대로된 결과가 나올까요?
 
-```dart:.dart
+```dart title=".dart"
 Future<String> futureStr() async {
   print('do something');
   return Future.delayed(Duration(seconds: 2), () => 'future string');
@@ -107,7 +107,7 @@ await 키워드는 **해당 키워드가 명시된 비동기 처리**(futureStr)
 
 그렇다면 futureStr의 함수 앞에 await를 명시하여 비동기 함수가 끝날 때 까지 대기시킨다면 어떨까요?
 
-```dart:.dart
+```dart title=".dart"
 Future<String> futureStr() async {
   print('do something');
   // return Future.delayed(Duration(seconds: 2), () => 'future string');
@@ -174,7 +174,7 @@ Isolate는 스레드와 마찬가지로 멀티 코어 CPU의 장점을 살리는
 콜백 함수는 함수의 인자로 넘겨주어 넘겨받은 함수 내부에서 실행 가능한 함수를 의미합니다.
 예시를 살펴봅시다.
 
-```dart:.dart
+```dart title=".dart"
 void main() {
   int value = 0;
 
@@ -198,7 +198,7 @@ int valueModifire({
 
 보통은 이런식으로 `동일한 함수` 내부에서 `서로 다른 기능`을 수행해야 할 때 콜백 함수로서 전달하는 경우가 많습니다.
 
-```dart:.dart
+```dart title=".dart"
 void main() async {
   int value = 0;
 
