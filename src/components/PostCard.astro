@@ -1,5 +1,5 @@
 ---
-import { categoryHref, formatDate, postHref, readingMinutes } from '../lib/posts';
+import { formatDate, postHref, readingMinutes } from '../lib/posts';
 
 interface Props {
   post: {
@@ -15,33 +15,37 @@ interface Props {
 }
 
 const { post, categoryTitle } = Astro.props;
-const categoryId = post.id.split('/')[0];
 ---
 
-<li class="rail-item group py-3">
-  <span class="node" aria-hidden="true"></span>
-  <span class="connector" aria-hidden="true"></span>
-  <h3 class="font-medium">
-    <a href={postHref(post)} class="hover:text-accent">
-      {post.data.title}
-    </a>
-  </h3>
-  {post.data.description && (
-    <p class="mt-1 line-clamp-2 text-sm text-muted">{post.data.description}</p>
-  )}
-  <p class="mt-2 font-mono text-[11px] uppercase tracking-wider text-muted">
-    {formatDate(post.data.date)}
+{/* One destination per row: the whole row is the link. The title line is the
+    `.rail-head` the dot anchors to; the category in the meta line is plain
+    text (no nested links inside `.rail-row`). */}
+<li class="rail-item">
+  <a href={postHref(post)} class="rail-row group py-3">
+    <div class="rail-head">
+      <span class="node" aria-hidden="true"></span>
+      <span class="connector" aria-hidden="true"></span>
+      <h3 class="rail-title font-medium">{post.data.title}</h3>
+    </div>
     {
-      categoryTitle && (
-        <>
-          {' · '}
-          <a href={categoryHref(categoryId)} class="hover:text-accent">
-            {categoryTitle}
-          </a>
-        </>
+      post.data.description && (
+        <p class="rail-desc mt-1 line-clamp-2 text-sm text-muted">
+          {post.data.description}
+        </p>
       )
     }
-    {' · '}
-    {readingMinutes(post.body ?? '')} MIN
-  </p>
+    <p class="mt-2 font-mono text-[11px] uppercase tracking-wider text-muted">
+      {formatDate(post.data.date)}
+      {
+        categoryTitle && (
+          <>
+            {' · '}
+            {categoryTitle}
+          </>
+        )
+      }
+      {' · '}
+      {readingMinutes(post.body ?? '')} MIN
+    </p>
+  </a>
 </li>

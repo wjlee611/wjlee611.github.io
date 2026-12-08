@@ -289,13 +289,30 @@ nav a:focus-visible .nav-station {
 /* ---------------------------------------------------------------------------
  * Rail lists — a dashed vertical line on the left with one node per item.
  * Used by blog post lists, the category list and the TOC (`.toc-rail`).
- * `.rail-item` also carries the `group` class so its `.connector` draws on
- * hover. The node `top` centres the node on the item's first text line
- * (0.75rem item padding + half of a 1.5rem line-height) minus half the node.
+ *
+ * Anchoring: each item's `.rail-head` is the element whose FIRST LINE the dot
+ * aligns to. `.node`/`.connector` are absolutely positioned children of the
+ * head and inherit its font-size/line-height, so `lh` (exported as `--hl`
+ * with the E1 technique — custom properties substitute as tokens, `lh`
+ * resolves where it is USED) equals the head's line height. The dot centres
+ * on the head's first line whatever the title's font size, and stays on that
+ * line for wrapped items. No em/px offsets are tuned by eye.
+ *
+ * `.rail-row` turns a whole item into one link (a display:block <a>): hover /
+ * focus-visible fills the node, draws the connector, turns the title accent
+ * and lifts the description from muted to fg. Items with several links keep
+ * `.rail-item` + `.rail-head` without `.rail-row`; hovering the item still
+ * fills its node.
  * ------------------------------------------------------------------------- */
 
 .rail {
   position: relative;
+  /* The rail's node size and the indent it reserves. Declared here so the
+   * computed values (with --node = 7px) are inherited as-is: a sub-level item
+   * may override --node (e.g. the 5px TOC sub-dot) without moving the rail
+   * line or the indent. */
+  --rail-node: var(--node);
+  --rail-indent: calc(var(--rail-node) + 1.25rem);
 }
 
 .rail::before {
@@ -303,48 +320,99 @@ nav a:focus-visible .nav-station {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: calc(var(--node) / 2);
+  left: calc(var(--rail-node) / 2 - 0.5px);
   width: 1px;
   background-image: var(--dash-v);
 }
 
 .rail-item {
   position: relative;
-  padding-left: calc(var(--node) + 1.25rem);
+  padding-left: var(--rail-indent);
 }
 
-.rail-item > .node {
+/* The element whose first line the dot aligns to; must be block-level
+ * (block by default for <div>, `.rail-row` for <a>, `.flex` where used).
+ * --hl exports the head's own line-height to the absolutely positioned
+ * node/connector, which inherit a non-zero line-height from here.
+ *
+ * RULE: a `.rail-head` must NOT carry vertical padding. The dot's `top` is
+ * measured from the top of the head's padding box, but the first line starts
+ * after `padding-top`, so any vertical padding pushes the dot above the text.
+ * Put row spacing on the `.rail-item` (<li>) instead. */
+.rail-head {
+  position: relative;
+  --hl: 1lh;
+}
+
+/* Centred on the rail line even when the node is smaller than --rail-node. */
+.rail-head > .node {
   position: absolute;
-  left: 0;
-  top: calc(0.75rem + 0.75em - var(--node) / 2);
+  left: calc(-1 * var(--rail-indent) + (var(--rail-node) - var(--node)) / 2);
+  top: calc(var(--hl) / 2 - var(--node) / 2);
 }
 
-.rail-item > .connector {
+.rail-head > .connector {
   position: absolute;
-  left: var(--node);
-  top: calc(0.75rem + 0.75em);
-  width: 1rem;
+  left: calc(-1 * var(--rail-indent) + var(--rail-node));
+  width: calc(var(--rail-indent) - var(--rail-node) - 0.25rem);
+  top: calc(var(--hl) / 2 - 0.5px);
 }
 
-.rail-item:hover > .node,
-.rail-item:focus-within > .node {
+/* Heads that are a content block (e.g. icon + name + period): the dot
+ * centres on the block itself, not on a text line. */
+.rail-head--center > .node {
+  top: calc(50% - var(--node) / 2);
+}
+
+.rail-head--center > .connector {
+  top: calc(50% - 0.5px);
+}
+
+/* Whole-row link: the row itself navigates (no nested links inside). The
+ * node fill and connector draw come from the generic `.group` rules; here
+ * the text states change on hover / focus-visible of the row. */
+.rail-row {
+  display: block;
+}
+
+.rail-row:hover .rail-title,
+.rail-row:focus-visible .rail-title {
+  color: var(--accent);
+}
+
+.rail-row:hover .rail-desc,
+.rail-row:focus-visible .rail-desc {
+  color: var(--fg);
+}
+
+.rail-row:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 4px;
+}
+
+/* Items with several links (no .rail-row): hovering/focusing anywhere in the
+ * item still fills its node. */
+.rail-item:hover > .rail-head > .node,
+.rail-item:focus-within > .rail-head > .node {
   background: var(--accent);
   border-color: var(--accent);
 }
 
-/* Current TOC entry (scroll-spy sets aria-current on the link). */
-.rail-item:has(> a[aria-current='true']) > .node {
+/* Current TOC entry (scroll-spy sets aria-current on the link, which is the
+ * rail-head itself). */
+.rail-item:has(> .rail-head[aria-current='true']) > .rail-head > .node {
   background: var(--accent);
   border-color: var(--accent);
 }
 
 /* TOC progress: solid accent line drawn from the top of the rail down to the
  * centre of the active item's node. --toc-progress is set by the scroll-spy
- * script in px. Aligned exactly over the dashed rail (3.5px + 1px wide). */
+ * script in px (from the active node's rect). Sits exactly over the dashed
+ * rail line: same left as `.rail::before`. */
 .toc-rail::after {
   content: '';
   position: absolute;
-  left: calc(5px / 2 + 1px);
+  left: calc(var(--rail-node) / 2 - 0.5px);
   top: 0;
   width: 1px;
   height: var(--toc-progress, 0px);

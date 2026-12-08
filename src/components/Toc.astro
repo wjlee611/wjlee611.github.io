@@ -13,11 +13,17 @@ const filtered = headings.filter((heading) => heading.depth <= 3);
 const minDepth =
   filtered.length > 0 ? Math.min(...filtered.map((heading) => heading.depth)) : 1;
 
+// The link IS the rail-head: the dot anchors to its first line (wrapped
+// items keep the dot on the first line). The rail-head must NOT carry vertical
+// padding (the dot would sit above the text), so the row spacing lives on the
+// <li> as `py-1`; the <a> then fills the li's content box (the 4px padding
+// strips between rows are the accepted non-clickable gap). Depth indentation is
+// padding-left on the <a>; the node's `left` is relative to the <a>'s padding
+// box, so the dot stays on the rail whatever the indent. Sub-level items get a
+// smaller node via --node on the <li> (--rail-node stays 7px on the .rail).
 const linkClass =
-  'block py-1 text-muted hover:text-accent aria-[current=true]:text-accent';
+  'rail-head rail-row group text-muted hover:text-accent aria-[current=true]:text-accent';
 
-// Depth indentation applies to the link only; the node stays on the rail.
-// Sub-level items get a smaller node via --node on the <li>.
 const indent = (depth: number) =>
   depth > minDepth ? `padding-left: ${(depth - minDepth) * 0.75}rem` : undefined;
 const subNode = (depth: number) => (depth > minDepth ? '--node: 5px' : undefined);
@@ -47,14 +53,13 @@ const subNode = (depth: number) => (depth > minDepth ? '--node: 5px' : undefined
         <p class="label-mono">INDEX</p>
         <ul class="toc-rail rail mt-2">
           {filtered.map((heading) => (
-            <li class="rail-item" style={subNode(heading.depth)}>
-              <span class="node" aria-hidden="true"></span>
+            <li class="rail-item py-1" style={subNode(heading.depth)}>
               <a
                 href={`#${heading.slug}`}
                 data-toc-link
                 class={linkClass}
-                style={indent(heading.depth)}
-              >
+                style={indent(heading.depth)}>
+                <span class="node" aria-hidden="true"></span>
                 {heading.text}
               </a>
             </li>
@@ -69,14 +74,13 @@ const subNode = (depth: number) => (depth > minDepth ? '--node: 5px' : undefined
         </summary>
         <ul class="toc-rail rail mt-2">
           {filtered.map((heading) => (
-            <li class="rail-item" style={subNode(heading.depth)}>
-              <span class="node" aria-hidden="true"></span>
+            <li class="rail-item py-1" style={subNode(heading.depth)}>
               <a
                 href={`#${heading.slug}`}
                 data-toc-link
                 class={linkClass}
-                style={indent(heading.depth)}
-              >
+                style={indent(heading.depth)}>
+                <span class="node" aria-hidden="true"></span>
                 {heading.text}
               </a>
             </li>

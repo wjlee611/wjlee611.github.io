@@ -123,17 +123,17 @@ const hasNav = Boolean(olderPost || newerPost);
               aria-hidden="true"></span>
           )}
           {olderPost && (
-            <a href={postHref(olderPost)} class="pn-older group">
+            <a href={postHref(olderPost)} class="pn-older group block">
               <span class="label-mono block">← 이전 글</span>
-              <span class="mt-1 block text-sm font-medium group-hover:text-accent">
+              <span class="mt-1 block text-sm font-medium group-hover:text-accent group-focus-visible:text-accent">
                 {olderPost.data.title}
               </span>
             </a>
           )}
           {newerPost && (
-            <a href={postHref(newerPost)} class="pn-newer group sm:text-right">
+            <a href={postHref(newerPost)} class="pn-newer group block sm:text-right">
               <span class="label-mono block">다음 글 →</span>
-              <span class="mt-1 block text-sm font-medium group-hover:text-accent">
+              <span class="mt-1 block text-sm font-medium group-hover:text-accent group-focus-visible:text-accent">
                 {newerPost.data.title}
               </span>
             </a>
@@ -174,17 +174,20 @@ const hasNav = Boolean(olderPost || newerPost);
       }
     };
 
-    // --toc-progress: distance in px from the top of the rail to the centre
-    // of the active item's node. The rail (ul.rail) is the offsetParent of
-    // both the item and its node; a closed <details> reports 0 everywhere,
-    // which simply hides the line until the list is opened.
+    // --toc-progress: distance in px from the top of the rail down to the
+    // centre of the active item's node, measured from the node's rect (the
+    // node lives inside the link, which is the rail-head). Works for both
+    // lists; a closed <details> reports 0 everywhere, which simply hides the
+    // line until the list is opened.
     const updateTocProgress = () => {
       for (const rail of tocRails) {
         const link = rail.querySelector<HTMLElement>('a[aria-current="true"]');
-        const li = link?.parentElement;
-        const node = li?.querySelector<HTMLElement>(':scope > .node');
-        const progress =
-          li && node ? li.offsetTop + node.offsetTop + node.offsetHeight / 2 : 0;
+        const node = link?.querySelector<HTMLElement>(':scope > .node');
+        let progress = 0;
+        if (node) {
+          const rect = node.getBoundingClientRect();
+          progress = rect.top + rect.height / 2 - rail.getBoundingClientRect().top;
+        }
         rail.style.setProperty('--toc-progress', `${progress}px`);
       }
     };
@@ -214,5 +217,9 @@ const hasNav = Boolean(olderPost || newerPost);
     );
 
     for (const heading of articleHeadings) observer.observe(heading);
+
+    // The progress line is measured in px from viewport rects; recompute when
+    // the viewport (and thus the rects) changes.
+    window.addEventListener('resize', updateTocProgress);
   }
 </script>

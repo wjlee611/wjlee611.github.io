@@ -64,15 +64,18 @@ const projectItems = await Promise.all(
         </p>
         <p class="mt-6 text-lg font-bold">Links</p>
         <ul class="mt-2 flex gap-5 text-sm">
-          <li class="group inline-flex items-center gap-2">
-            <span class="node" aria-hidden="true"></span>
-            <span class="connector w-3" aria-hidden="true"></span>
+          <li>
+            {/* node + connector inside the <a>: the whole thing navigates and
+                the dot/line react to hovering the link itself. */}
             <a
               href="https://github.com/wjlee611"
               target="_blank"
               rel="noopener"
-              class="text-accent hover:text-accent-hover">GitHub ↗</a
-            >
+              class="group inline-flex items-center gap-2 text-accent hover:text-accent-hover">
+              <span class="node" aria-hidden="true"></span>
+              <span class="connector w-3" aria-hidden="true"></span>
+              GitHub ↗
+            </a>
           </li>
         </ul>
       </div>
@@ -88,9 +91,11 @@ const projectItems = await Promise.all(
       {
         projectItems.map(({ project, Content }) => (
           <li class="rail-item group py-3" data-project={project.id}>
-            <span class="node" aria-hidden="true"></span>
-            <span class="connector" aria-hidden="true"></span>
-            <div class="flex items-center gap-3">
+            {/* Several links inside (MDX body, details): no .rail-row. The
+                dot centres on the icon + name + period block. */}
+            <div class="rail-head rail-head--center flex items-center gap-3">
+              <span class="node" aria-hidden="true"></span>
+              <span class="connector" aria-hidden="true"></span>
               <img
                 src={project.data.icon}
                 alt={project.data.name}
@@ -127,15 +132,19 @@ const projectItems = await Promise.all(
       {
         contributes.map((contribute) => (
           <li class="rail-item group py-3">
-            <span class="node" aria-hidden="true"></span>
-            <span class="connector" aria-hidden="true"></span>
-            <a
-              href={contribute.packageHref}
-              target="_blank"
-              rel="noopener"
-              class="font-medium text-accent hover:text-accent-hover">
-              {contribute.packageName}
-            </a>
+            {/* Several links (package + commits): no .rail-row. The dot
+                anchors to the repo-name line. */}
+            <div class="rail-head">
+              <span class="node" aria-hidden="true"></span>
+              <span class="connector" aria-hidden="true"></span>
+              <a
+                href={contribute.packageHref}
+                target="_blank"
+                rel="noopener"
+                class="font-medium text-accent hover:text-accent-hover">
+                {contribute.packageName}
+              </a>
+            </div>
             <ul class="mt-3 flex flex-col gap-4">
               {
                 contribute.commits.map((commit) => (
@@ -175,16 +184,17 @@ const projectItems = await Promise.all(
       {
         history.map((item, i) => (
           <li class="rail-item group py-3">
-            <span class="connector" aria-hidden="true"></span>
-            <span
-              class={`node${i === history.length - 1 ? ' is-on' : ''}`}
-              aria-hidden="true"></span>
-            <span class="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:gap-4">
+            {/* No link inside; the dot anchors to the date/title line. */}
+            <div class="rail-head flex flex-col gap-1 sm:flex-row sm:items-baseline sm:gap-4">
+              <span
+                class={`node${i === history.length - 1 ? ' is-on' : ''}`}
+                aria-hidden="true"></span>
+              <span class="connector" aria-hidden="true"></span>
               <span class="shrink-0 font-mono text-xs text-muted sm:w-24">
                 {item.title}
               </span>
               <span class="text-sm">{item.body}</span>
-            </span>
+            </div>
           </li>
         ))
       }
@@ -247,20 +257,25 @@ const projectItems = await Promise.all(
   <section id="contact" data-reveal class="py-12">
     <SectionLabel as="h2" index={6} label="CONTACT" data-section-label="" />
     <ul class="mt-6 flex gap-5 text-sm">
-      <li class="group inline-flex items-center gap-2">
-        <span class="node" aria-hidden="true"></span>
-        <span class="connector w-3" aria-hidden="true"></span>
+      <li>
         <a
           href="https://github.com/wjlee611"
           target="_blank"
           rel="noopener"
-          class="text-accent hover:text-accent-hover">GitHub ↗</a
-        >
+          class="group inline-flex items-center gap-2 text-accent hover:text-accent-hover">
+          <span class="node" aria-hidden="true"></span>
+          <span class="connector w-3" aria-hidden="true"></span>
+          GitHub ↗
+        </a>
       </li>
-      <li class="group inline-flex items-center gap-2">
-        <span class="node" aria-hidden="true"></span>
-        <span class="connector w-3" aria-hidden="true"></span>
-        <a href="/blog" class="text-accent hover:text-accent-hover">Blog →</a>
+      <li>
+        <a
+          href="/blog"
+          class="group inline-flex items-center gap-2 text-accent hover:text-accent-hover">
+          <span class="node" aria-hidden="true"></span>
+          <span class="connector w-3" aria-hidden="true"></span>
+          Blog →
+        </a>
       </li>
     </ul>
   </section>
