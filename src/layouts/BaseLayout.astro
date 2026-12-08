@@ -18,6 +18,7 @@ const pageTitle = title === '웅덩이' ? '웅덩이' : `${title} | 웅덩이`;
     <!-- Theme init: must run before any stylesheet is applied (no flash). -->
     <script is:inline>
       (() => {
+        document.documentElement.classList.add('js');
         try {
           const s = localStorage.getItem('theme');
           const dark = s ? s === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;

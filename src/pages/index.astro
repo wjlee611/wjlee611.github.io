@@ -1,8 +1,243 @@
 ﻿---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import { getCollection, render } from 'astro:content';
+import { contributes } from '../data/contributes';
+import { history } from '../data/history';
+import { stacks } from '../data/stacks';
+
+// Projects come from the `projects` content collection, ordered as in the
+// old React portfolio (order: 1 = first).
+const projects = (await getCollection('projects')).sort((a, b) => a.data.order - b.data.order);
+const projectItems = await Promise.all(
+  projects.map(async (project) => {
+    const { Content } = await render(project);
+    return { project, Content };
+  }),
+);
+
+const sectionLabel = 'text-sm font-medium uppercase tracking-wide text-muted';
 ---
 
 <BaseLayout title="웅덩이">
-  <h1 class="text-2xl font-bold">웅덩이</h1>
-  <p class="mt-2 text-muted">wjlee611의 포트폴리오와 블로그.</p>
+  <!-- intro (old page: "Hello world!" + PortfolioTitle) -->
+  <section id="intro" data-reveal class="py-12">
+    <h1 class="text-2xl font-bold">Hello world!</h1>
+    <div class="mt-6 flex flex-col gap-8 sm:flex-row">
+      <div class="shrink-0">
+        <img
+          src="/images/woong_profile_image.jpeg"
+          alt="wjlee611 프로필 사진"
+          width={96}
+          height={96}
+          class="h-24 w-24 rounded-full object-cover"
+        />
+        <p class="mt-2 text-center text-xs text-muted">2023.09.12</p>
+      </div>
+      <div class="min-w-0 flex-1">
+        <p class="text-lg font-bold">방문자님 안녕하세요!</p>
+        <p class="mt-1 text-lg">
+          <span class="font-bold text-accent">dev. Woong</span> 입니다.
+        </p>
+        <p class="mt-4">
+          저는 현재 <span class="font-medium text-accent">광운대학교</span> 소프트웨어학부 에서 공부하고 있는 학생입니다.
+        </p>
+        <p class="mt-4">
+          또한, 현재 <span class="font-medium text-accent">Arkhive</span> 라는 서비스를 운영 중입니다.
+        </p>
+        <p class="mt-4">
+          저는 <span class="font-medium text-accent">Flutter</span> 를 이용한 앱 개발에 굉장한 관심을 갖고 있으며, <span class="font-medium text-accent">GDSC</span>, <span class="font-medium text-accent">UMC</span> 를 비롯한 여러 활동 경험이 있습니다.
+        </p>
+        <p class="mt-6 text-lg font-bold">걱정을 즐기는 개발자</p>
+        <p class="mt-2">저는 잔 걱정이 많은 편입니다.</p>
+        <p class="mt-2 italic text-muted">
+          '이대로 사회에 나가도 괜찮은걸까..?' -- 전역 7일 전
+        </p>
+        <p class="italic text-muted">
+          '다른 사람이 사용할 때도 성능이 잘 나오려나..?' -- Arkhive 출시 1달 전
+        </p>
+        <p class="mt-4">
+          하지만 이런 걱정을 할 때마다 항상 이를 극복할 수 있는 방향으로
+          행동해왔고, 그 결과 점점 성장하는 제 자신을 볼 수 있었습니다.
+        </p>
+        <p class="mt-6 text-lg font-bold">Links</p>
+        <ul class="mt-2 flex gap-5 text-sm">
+          <li>
+            <a
+              href="https://github.com/wjlee611"
+              target="_blank"
+              rel="noopener"
+              class="text-accent hover:text-accent-hover">GitHub ↗</a
+            >
+          </li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- projects (old page: "Projects") -->
+  <section id="projects" data-reveal class="border-t border-border py-12">
+    <h2 class={sectionLabel}>Projects</h2>
+    <div class="mt-6 flex flex-col gap-12">
+      {
+        projectItems.map(({ project, Content }) => (
+          <article>
+            <div class="flex items-center gap-3">
+              <img
+                src={project.data.icon}
+                alt={project.data.name}
+                width={40}
+                height={40}
+                loading="lazy"
+                class="h-10 w-10 shrink-0 rounded-md"
+              />
+              <div>
+                <h3 class="font-medium">{project.data.name}</h3>
+                <p class="flex items-center gap-2 text-sm text-muted">
+                  <span>{project.data.period}</span>
+                  {project.data.active && (
+                    <span class="text-xs text-accent">진행 중</span>
+                  )}
+                </p>
+              </div>
+            </div>
+            <div class="prose mt-4 max-w-none">
+              <Content />
+            </div>
+          </article>
+        ))
+      }
+    </div>
+  </section>
+
+  <!-- contributions (old page: "Contributes") -->
+  <section id="contributions" data-reveal class="border-t border-border py-12">
+    <h2 class={sectionLabel}>Contributions</h2>
+    <div class="mt-6 flex flex-col gap-8">
+      {
+        contributes.map((contribute) => (
+          <div>
+            <a
+              href={contribute.packageHref}
+              target="_blank"
+              rel="noopener"
+              class="font-medium text-accent hover:text-accent-hover">
+              {contribute.packageName}
+            </a>
+            <ul class="mt-3 flex flex-col gap-4 border-l border-border pl-4">
+              {contribute.commits.map((commit) => (
+                <li>
+                  <a
+                    href={commit.href}
+                    target="_blank"
+                    rel="noopener"
+                    class="font-mono text-sm text-accent hover:text-accent-hover">
+                    {commit.name}
+                  </a>
+                  {commit.content.split('\n').map((line) => (
+                    <p class="mt-1 text-sm">{line}</p>
+                  ))}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))
+      }
+    </div>
+  </section>
+
+  <!-- history (old page: "Record") -->
+  <section id="history" data-reveal class="border-t border-border py-12">
+    <h2 class={sectionLabel}>History</h2>
+    <ol class="mt-6 border-l border-border">
+      {
+        history.map((item) => (
+          <li class="flex flex-col gap-1 py-3 pl-4 sm:flex-row sm:items-baseline sm:gap-4">
+            <span class="shrink-0 font-mono text-sm text-muted sm:w-24">
+              {item.title}
+            </span>
+            <span class="text-sm">{item.body}</span>
+          </li>
+        ))
+      }
+    </ol>
+  </section>
+
+  <!-- stack (old page: "Stacks") -->
+  <section id="stack" data-reveal class="border-t border-border py-12">
+    <h2 class={sectionLabel}>Stack</h2>
+    <div class="mt-6 flex flex-col gap-10">
+      {
+        stacks.map((tech) => (
+          <div>
+            <h3 class="font-medium">{tech.name}</h3>
+            <dl class="mt-3 grid gap-x-10 gap-y-2.5 sm:grid-cols-2">
+              {tech.metrics.map((metric) => (
+                <div class="flex items-center gap-3 text-sm">
+                  <dt class="w-36 shrink-0 text-muted">{metric.label}</dt>
+                  <dd class="flex min-w-0 flex-1 items-center gap-2">
+                    {metric.scale !== undefined ? (
+                      <>
+                        <span class="h-1.5 flex-1 overflow-hidden rounded-full bg-surface">
+                          <span
+                            class="block h-full rounded-full bg-accent"
+                            style={`width: ${metric.value}%`}
+                          />
+                        </span>
+                        <span class="shrink-0 tabular-nums">
+                          {metric.value} / {metric.scale}
+                        </span>
+                      </>
+                    ) : (
+                      <span class="tabular-nums">{metric.value}</span>
+                    )}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        ))
+      }
+    </div>
+  </section>
+
+  <!-- contact (old "Contacts" section was an empty placeholder; the legacy
+       portfolio only links GitHub, so GitHub + the blog are shown) -->
+  <section id="contact" data-reveal class="border-t border-border py-12">
+    <h2 class={sectionLabel}>Contact</h2>
+    <ul class="mt-6 flex gap-5 text-sm">
+      <li>
+        <a
+          href="https://github.com/wjlee611"
+          target="_blank"
+          rel="noopener"
+          class="text-accent hover:text-accent-hover">GitHub ↗</a
+        >
+      </li>
+      <li>
+        <a href="/blog" class="text-accent hover:text-accent-hover">Blog →</a>
+      </li>
+    </ul>
+  </section>
 </BaseLayout>
+
+<script>
+  // Reveal sections on scroll: add `is-visible` once, then stop observing.
+  const reveals = document.querySelectorAll<HTMLElement>('[data-reveal]');
+
+  if ('IntersectionObserver' in window) {
+    const observer = new IntersectionObserver(
+      (entries, obs) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible');
+            obs.unobserve(entry.target);
+          }
+        }
+      },
+      { threshold: 0.1 },
+    );
+    reveals.forEach((el) => observer.observe(el));
+  } else {
+    reveals.forEach((el) => el.classList.add('is-visible'));
+  }
+</script>

@@ -41,4 +41,17 @@ const categories = defineCollection({
   schema: sharedSchema,
 });
 
-export const collections = { posts, categories };
+// Portfolio projects: one MDX file per project rendered on the home page.
+// Body = the project summary; optional <details> block carries the detail.
+const projects = defineCollection({
+  loader: glob({ base: './src/content/projects', pattern: '*.mdx' }),
+  schema: z.object({
+    name: z.string(),
+    icon: z.string(), // e.g. '/images/icon_arkhive.png'
+    period: z.string(), // verbatim, e.g. '2023.01 ~ '
+    active: z.boolean().default(false),
+    order: z.number(), // 1 = first in the old list
+  }),
+});
+
+export const collections = { posts, categories, projects };
