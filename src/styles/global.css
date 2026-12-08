@@ -233,6 +233,39 @@ nav a:focus-visible .nav-station {
 }
 
 /* ---------------------------------------------------------------------------
+ * Background polyhedron scene (Scene.astro): a fixed canvas behind every
+ * page. The intensity per page comes from the `data-scene` attribute that
+ * BaseLayout sets on <html> (ambient / portfolio / focus).
+ * ------------------------------------------------------------------------- */
+.scene {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+  view-transition-name: scene;
+  transition:
+    filter 0.6s ease,
+    opacity 0.6s ease;
+}
+
+html[data-scene='ambient'] .scene {
+  filter: blur(8px);
+  opacity: 0.35;
+}
+
+html[data-scene='portfolio'] .scene {
+  filter: none;
+  opacity: 0.5;
+}
+
+html[data-scene='focus'] .scene {
+  filter: none;
+  opacity: 0.9;
+}
+
+/* ---------------------------------------------------------------------------
  * Prose (markdown) — the @tailwindcss/typography plugin variables are remapped
  * onto the design tokens, so light/dark switch automatically and
  * `dark:prose-invert` is not needed.
@@ -458,7 +491,8 @@ nav a:focus-visible .nav-station {
   }
 
   .connector,
-  .prose a:not(.anchor) {
+  .prose a:not(.anchor),
+  .scene {
     transition: none;
   }
 }

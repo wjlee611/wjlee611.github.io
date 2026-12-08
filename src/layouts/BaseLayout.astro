@@ -2,6 +2,8 @@
 import '../styles/global.css';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
+import Scene from '../components/Scene.astro';
+import { normalizePath } from '../lib/path';
 
 interface Props {
   title: string;
@@ -12,6 +14,8 @@ interface Props {
   type?: 'website' | 'article';
   /** ISO `article:published_time` when set (blog posts). */
   publishedTime?: Date;
+  /** Background scene intensity; only the portfolio home opts in. */
+  scene?: 'ambient' | 'portfolio';
 }
 
 const {
@@ -20,6 +24,7 @@ const {
   image = '/images/icon_circle.png',
   type = 'website',
   publishedTime,
+  scene = 'ambient',
 } = Astro.props;
 
 const pageTitle = title === '웅덩이' ? '웅덩이' : `${title} | 웅덩이`;
@@ -27,11 +32,7 @@ const pageTitle = title === '웅덩이' ? '웅덩이' : `${title} | 웅덩이`;
 // Canonical URL, derived from the current route path: strip build artifacts
 // (`.html` suffix, trailing `/index`, trailing `/`) so the URL matches the
 // live site, e.g. /blog/flutter/lerp (no extension, no trailing slash).
-let canonicalPath = Astro.url.pathname;
-canonicalPath = canonicalPath.replace(/\.html$/, '');
-canonicalPath = canonicalPath.replace(/\/index$/, '');
-if (canonicalPath.length > 1) canonicalPath = canonicalPath.replace(/\/$/, '');
-if (canonicalPath === '') canonicalPath = '/';
+const canonicalPath = normalizePath(Astro.url.pathname);
 const canonical = new URL(canonicalPath, Astro.site).href;
 
 const ogImage = /^https?:\/\//.test(image)
@@ -40,7 +41,7 @@ const ogImage = /^https?:\/\//.test(image)
 ---
 
 <!doctype html>
-<html lang="ko">
+<html lang="ko" data-scene-base={scene} data-scene={scene}>
   <head>
     <!-- Theme init: must run before any stylesheet is applied (no flash). -->
     <script is:inline>
@@ -94,6 +95,7 @@ const ogImage = /^https?:\/\//.test(image)
   </head>
   <body class="min-h-dvh flex flex-col bg-bg text-fg">
     <div class="frame-rails" aria-hidden="true"></div>
+    <Scene />
     <Header />
     <main
       class="relative z-10 flex-1 w-full max-w-content mx-auto px-5 py-10 bg-[color:var(--panel)]"

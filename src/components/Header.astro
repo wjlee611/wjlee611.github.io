@@ -1,8 +1,11 @@
 ---
 import ThemeToggle from './ThemeToggle.astro';
 import Cross from './Cross.astro';
+import { normalizePath } from '../lib/path';
 
-const pathname = Astro.url.pathname;
+// Normalized so `/` marks the portfolio active in the static build too,
+// where the route path looks like `/index.html`.
+const pathname = normalizePath(Astro.url.pathname);
 
 const links = [
   { href: '/', label: 'Portfolio' },
@@ -35,7 +38,10 @@ const isActive = (href: string) => {
             }`}
           >
             {link.label}
-            <span class="node nav-station" aria-hidden="true"></span>
+            <span
+              class={`node nav-station${isActive(link.href) ? ' is-on' : ''}`}
+              aria-hidden="true"
+            ></span>
           </a>
         ))
       }

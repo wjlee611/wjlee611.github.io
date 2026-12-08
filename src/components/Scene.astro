@@ -1,0 +1,14 @@
+---
+// Background polyhedron scene: a wireframe icosahedron that morphs into a
+// geodesic sphere, drawn behind every page (see src/scripts/scene.ts). The
+// intensity per page comes from the `data-scene` attribute on <html>.
+---
+
+<canvas class="scene" aria-hidden="true"></canvas>
+
+<script>
+  import { initScene } from '../scripts/scene.ts';
+
+  const canvas = document.querySelector<HTMLCanvasElement>('canvas.scene');
+  if (canvas) initScene(canvas);
+</script>
