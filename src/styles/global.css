@@ -74,6 +74,48 @@
   navigation: auto;
 }
 
+/* Cross-document navigation: the persistent chrome (header, frame rails,
+ * scene) gets its own view-transition-name, so only the page content takes
+ * part in the root crossfade. The old snapshots of the chrome stay visible
+ * underneath the new ones until the transition ends (no animation on them,
+ * no group animation), so the header, frame and background never flash
+ * blank while the next page is still drawing. */
+.site-header {
+  view-transition-name: site-header;
+}
+
+.frame-rails {
+  view-transition-name: frame;
+}
+
+/* .scene already carries `view-transition-name: scene`. */
+::view-transition-old(site-header),
+::view-transition-new(site-header),
+::view-transition-old(frame),
+::view-transition-new(frame),
+::view-transition-old(scene),
+::view-transition-new(scene) {
+  animation: none;
+}
+
+::view-transition-group(site-header),
+::view-transition-group(frame),
+::view-transition-group(scene) {
+  animation-duration: 0s;
+}
+
+/* Root crossfade: the page content fades in/out quickly. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 150ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @view-transition {
+    navigation: none;
+  }
+}
+
 html {
   background: var(--bg);
   color: var(--fg);
@@ -149,6 +191,77 @@ body {
 
 .site-footer::before {
   top: 0;
+}
+
+/* ---------------------------------------------------------------------------
+ * Header progress line — an accent-coloured line drawn over the header's
+ * bottom rule (`.site-header::after`), driven by the script in Header.astro:
+ * - Loading: a link click sets `data-loading` on <html>; the line animates
+ *   from 0 to 85% while the navigation is in flight.
+ * - Arrival: on the destination page the line shows at full width and fades
+ *   out (`is-done` class, 300 ms).
+ * - Reading: on post pages (`html[data-reading]`) the scroll position sets
+ *   `--progress` (0–1) on the header; the line scales with it. Loading and
+ *   arrival states win over the reading progress.
+ * Stacking inside the header (which is itself a stacking context): the line
+ * sits above the dashed rule and below the nav stations (`.nav-station`,
+ * z-index 2), so the nodes stay visible on top.
+ * ------------------------------------------------------------------------- */
+
+.header-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--accent);
+  transform-origin: left;
+  transform: scaleX(var(--progress, 0));
+  pointer-events: none;
+  z-index: 1;
+}
+
+html[data-loading] .header-progress {
+  animation: header-loading 3s cubic-bezier(.1, .7, .3, 1) forwards;
+}
+
+@keyframes header-loading {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(.85);
+  }
+}
+
+/* Arrival fade: the script adds `is-done` on page load when a navigation just
+ * arrived (sessionStorage flag) and removes it once the fade has run. The
+ * base state is scaleX(0) (or the reading progress), so there is no visible
+ * snap when the class goes away. */
+.header-progress.is-done {
+  transform: scaleX(1);
+  animation: header-arrive 300ms ease forwards;
+}
+
+@keyframes header-arrive {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-loading] .header-progress {
+    animation: none;
+    transform: scaleX(.85);
+  }
+
+  .header-progress.is-done {
+    animation: none;
+    opacity: 0;
+  }
 }
 
 /* Profile photo (portfolio intro): a dashed frame 4px outside the image —
@@ -264,12 +377,15 @@ body {
   color: var(--accent);
 }
 
-/* Header nav links as stations on the header rule. */
+/* Header nav links as stations on the header rule. z-index 2 keeps them above
+ * the dashed rule and the `.header-progress` line (z-index 1), so the nodes
+ * stay visible on top. */
 .nav-station {
   position: absolute;
   left: 50%;
   bottom: 0;
   transform: translate(-50%, 50%);
+  z-index: 2;
 }
 
 nav a:hover .nav-station,

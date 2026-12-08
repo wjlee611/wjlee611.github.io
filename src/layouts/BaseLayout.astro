@@ -16,6 +16,8 @@ interface Props {
   publishedTime?: Date;
   /** Background scene intensity; only the portfolio home opts in. */
   scene?: 'ambient' | 'portfolio';
+  /** Opt in to the header reading-progress line (blog post pages). */
+  reading?: boolean;
 }
 
 const {
@@ -25,6 +27,7 @@ const {
   type = 'website',
   publishedTime,
   scene = 'ambient',
+  reading = false,
 } = Astro.props;
 
 const pageTitle = title === '웅덩이' ? '웅덩이' : `${title} | 웅덩이`;
@@ -41,7 +44,7 @@ const ogImage = /^https?:\/\//.test(image)
 ---
 
 <!doctype html>
-<html lang="ko" data-scene-base={scene} data-scene={scene}>
+<html lang="ko" data-scene-base={scene} data-scene={scene} data-reading={reading || undefined}>
   <head>
     <!-- Theme init: must run before any stylesheet is applied (no flash). -->
     <script is:inline>

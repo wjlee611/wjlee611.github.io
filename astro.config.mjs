@@ -15,6 +15,11 @@ export default defineConfig({
   output: 'static',
   trailingSlash: 'never',
   build: { format: 'file' },
+  // Prefetch every internal link on hover; `clientPrerender` upgrades the
+  // prefetch to a full Speculation Rules prerender where supported, so the
+  // next page is ready before the click (flicker-free navigation).
+  prefetch: { prefetchAll: true, defaultStrategy: 'hover' },
+  experimental: { clientPrerender: true },
   integrations: [
     expressiveCode({
       plugins: [pluginLineNumbers()],
