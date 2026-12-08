@@ -1,5 +1,6 @@
 ---
 import type { MarkdownHeading } from 'astro';
+import Cross from './Cross.astro';
 
 interface Props {
   headings: MarkdownHeading[];
@@ -14,22 +15,46 @@ const minDepth =
 
 const linkClass =
   'block py-1 text-muted hover:text-accent aria-[current=true]:text-accent';
-const indent = (depth: number) => `padding-left: ${(depth - minDepth) * 0.75}rem`;
+
+// Depth indentation applies to the link only; the node stays on the rail.
+// Sub-level items get a smaller node via --node on the <li>.
+const indent = (depth: number) =>
+  depth > minDepth ? `padding-left: ${(depth - minDepth) * 0.75}rem` : undefined;
+const subNode = (depth: number) => (depth > minDepth ? '--node: 5px' : undefined);
 ---
 
 {
   filtered.length >= 2 && (
     <>
+      {/* xl only: second frame line closing the TOC column, with a crosshair
+          where it meets the header rule (h-14 → 3.5rem). Sits right of the
+          fixed TOC (left calc(50% + 23rem), w-56 → ends at +37rem). */}
+      <div
+        class="pointer-events-none fixed inset-y-0 z-0 hidden xl:block"
+        style="left: calc(50% + 21.25rem + 16rem)"
+        aria-hidden="true">
+        <div class="dash-y h-full"></div>
+        <div class="relative h-0" style="top: 3.5rem">
+          <Cross x="left" y="top" />
+        </div>
+      </div>
+
       {/* Wide screens: fixed in the right gutter next to the 680px column. */}
       <nav
         aria-label="목차"
         class="hidden xl:block fixed top-24 w-56 max-h-[calc(100dvh-8rem)] overflow-y-auto text-sm left-[calc(50%+23rem)]"
       >
-        <p class="text-sm font-medium uppercase tracking-wide text-muted">목차</p>
-        <ul class="mt-2">
+        <p class="label-mono">INDEX</p>
+        <ul class="toc-rail rail mt-2">
           {filtered.map((heading) => (
-            <li style={indent(heading.depth)}>
-              <a href={`#${heading.slug}`} data-toc-link class={linkClass}>
+            <li class="rail-item" style={subNode(heading.depth)}>
+              <span class="node" aria-hidden="true"></span>
+              <a
+                href={`#${heading.slug}`}
+                data-toc-link
+                class={linkClass}
+                style={indent(heading.depth)}
+              >
                 {heading.text}
               </a>
             </li>
@@ -39,11 +64,19 @@ const indent = (depth: number) => `padding-left: ${(depth - minDepth) * 0.75}rem
 
       {/* Below xl: collapsible TOC above the article. */}
       <details class="xl:hidden mt-8">
-        <summary class="cursor-pointer text-sm font-medium text-muted">목차</summary>
-        <ul class="mt-2">
+        <summary class="cursor-pointer text-sm font-medium text-muted">
+          INDEX · 목차
+        </summary>
+        <ul class="toc-rail rail mt-2">
           {filtered.map((heading) => (
-            <li style={indent(heading.depth)}>
-              <a href={`#${heading.slug}`} data-toc-link class={linkClass}>
+            <li class="rail-item" style={subNode(heading.depth)}>
+              <span class="node" aria-hidden="true"></span>
+              <a
+                href={`#${heading.slug}`}
+                data-toc-link
+                class={linkClass}
+                style={indent(heading.depth)}
+              >
                 {heading.text}
               </a>
             </li>

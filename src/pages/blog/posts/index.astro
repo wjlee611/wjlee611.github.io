@@ -2,6 +2,7 @@
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import PostCard from '../../../components/PostCard.astro';
+import SectionLabel from '../../../components/SectionLabel.astro';
 import { getCategories, getPosts } from '../../../lib/posts';
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 
@@ -22,21 +23,25 @@ const years = [...postsByYear.keys()].sort().reverse();
 ---
 
 <BaseLayout title="전체 글">
-  <h1 class="text-2xl font-bold">전체 글</h1>
-  <p class="mt-2 text-sm text-muted">총 {posts.length}개의 글</p>
+  <SectionLabel label="ARCHIVE" active />
+
+  <h1 class="mt-4 text-2xl font-bold">전체 글</h1>
+  <p class="mt-2 font-mono text-sm text-muted">총 {posts.length}개의 글</p>
 
   {
     years.map((year) => (
-      <section class="mt-10">
-        <h2 class="text-lg font-semibold">{year}</h2>
-        <div class="mt-1 divide-y divide-border">
-          {postsByYear.get(year)!.map((post) => (
-            <PostCard
-              post={post}
-              categoryTitle={categoryTitles.get(post.id.split('/')[0])}
-            />
-          ))}
-        </div>
+      <section>
+        <SectionLabel label={`${year} · ${postsByYear.get(year)!.length}`} class="mt-10" />
+        <ul class="rail mt-1">
+          {postsByYear
+            .get(year)!
+            .map((post) => (
+              <PostCard
+                post={post}
+                categoryTitle={categoryTitles.get(post.id.split('/')[0])}
+              />
+            ))}
+        </ul>
       </section>
     ))
   }

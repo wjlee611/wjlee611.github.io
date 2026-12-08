@@ -1,5 +1,6 @@
 ---
 import { getCollection } from 'astro:content';
+import SectionLabel from '../../components/SectionLabel.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 
 // Landing page for the Arkhive service. The summary sentence is the first
@@ -31,6 +32,7 @@ const links = [
 ---
 
 <BaseLayout title="Arkhive">
+  <SectionLabel label="ARKHIVE" active />
   <div class="flex flex-col items-center py-16 text-center">
     <img src="/images/icon_circle.png" alt="Arkhive" width={96} height={96} />
     <h1 class="mt-6 text-3xl font-bold">Arkhive</h1>

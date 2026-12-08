@@ -233,6 +233,109 @@ nav a:focus-visible .nav-station {
 }
 
 /* ---------------------------------------------------------------------------
+ * Rail lists — a dashed vertical line on the left with one node per item.
+ * Used by blog post lists, the category list and the TOC (`.toc-rail`).
+ * `.rail-item` also carries the `group` class so its `.connector` draws on
+ * hover. The node `top` centres the node on the item's first text line
+ * (0.75rem item padding + half of a 1.5rem line-height) minus half the node.
+ * ------------------------------------------------------------------------- */
+
+.rail {
+  position: relative;
+}
+
+.rail::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--node) / 2);
+  border-left: 1px dashed var(--line);
+}
+
+.rail-item {
+  position: relative;
+  padding-left: calc(var(--node) + 1.25rem);
+}
+
+.rail-item > .node {
+  position: absolute;
+  left: 0;
+  top: calc(0.75rem + 0.75em - var(--node) / 2);
+}
+
+.rail-item > .connector {
+  position: absolute;
+  left: var(--node);
+  top: calc(0.75rem + 0.75em);
+  width: 1rem;
+}
+
+.rail-item:hover > .node,
+.rail-item:focus-within > .node {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+/* Current TOC entry (scroll-spy sets aria-current on the link). */
+.rail-item:has(> a[aria-current='true']) > .node {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+/* TOC progress: solid accent line drawn from the top of the rail down to the
+ * centre of the active item's node. --toc-progress is set by the scroll-spy
+ * script in px. Aligned exactly over the dashed rail (3.5px + 1px wide). */
+.toc-rail::after {
+  content: '';
+  position: absolute;
+  left: calc(5px / 2 + 1px);
+  top: 0;
+  width: 1px;
+  height: var(--toc-progress, 0px);
+  background: var(--accent);
+  transition: height 0.3s ease;
+}
+
+/* ---------------------------------------------------------------------------
+ * Prev/next connector on post pages: a dashed rule across the top with an
+ * end node per side; hovering (or focusing) one side draws a solid accent
+ * half-line over the dashed rule and fills that side's node.
+ * ------------------------------------------------------------------------- */
+
+.pn-l,
+.pn-r {
+  position: absolute;
+  top: 0;
+  width: 50%;
+  height: 1px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transition: transform 0.28s ease;
+}
+
+.pn-l {
+  left: 0;
+  transform-origin: left;
+}
+
+.pn-r {
+  right: 0;
+  transform-origin: right;
+}
+
+.pn:has(.pn-older:hover, .pn-older:focus-visible) .pn-l,
+.pn:has(.pn-newer:hover, .pn-newer:focus-visible) .pn-r {
+  transform: scaleX(1);
+}
+
+.pn:has(.pn-older:hover, .pn-older:focus-visible) .pn-node-older,
+.pn:has(.pn-newer:hover, .pn-newer:focus-visible) .pn-node-newer {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+/* ---------------------------------------------------------------------------
  * Background polyhedron scene (Scene.astro): a fixed canvas behind every
  * page. The intensity per page comes from the `data-scene` attribute that
  * BaseLayout sets on <html> (ambient / portfolio / focus).
@@ -492,6 +595,7 @@ html[data-scene='focus'] .scene {
 
   .connector,
   .prose a:not(.anchor),
+  .toc-rail::after,
   .scene {
     transition: none;
   }

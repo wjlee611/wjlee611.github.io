@@ -1,0 +1,19 @@
+---
+import Cross from './Cross.astro';
+
+/**
+ * Horizontal dashed rule spanning the full content column (edge to edge of
+ * the frame rails), with `+` crosshairs where it meets the rails.
+ */
+interface Props {
+  /** Replaces the default margins (`-mx-5 my-10`). */
+  class?: string;
+}
+
+const { class: className } = Astro.props;
+---
+
+<div class={`relative dash-x ${className ?? '-mx-5 my-10'}`.trim()} aria-hidden="true">
+  <Cross x="left" y="top" />
+  <Cross x="right" y="top" />
+</div>

@@ -18,7 +18,9 @@ const { post, categoryTitle } = Astro.props;
 const categoryId = post.id.split('/')[0];
 ---
 
-<article class="py-4">
+<li class="rail-item group py-3">
+  <span class="node" aria-hidden="true"></span>
+  <span class="connector" aria-hidden="true"></span>
   <h3 class="font-medium">
     <a href={postHref(post)} class="hover:text-accent">
       {post.data.title}
@@ -27,7 +29,7 @@ const categoryId = post.id.split('/')[0];
   {post.data.description && (
     <p class="mt-1 line-clamp-2 text-sm text-muted">{post.data.description}</p>
   )}
-  <p class="mt-2 text-xs text-muted">
+  <p class="mt-2 font-mono text-[11px] uppercase tracking-wider text-muted">
     {formatDate(post.data.date)}
     {
       categoryTitle && (
@@ -40,6 +42,6 @@ const categoryId = post.id.split('/')[0];
       )
     }
     {' · '}
-    {readingMinutes(post.body ?? '')}분
+    {readingMinutes(post.body ?? '')} MIN
   </p>
-</article>
+</li>
