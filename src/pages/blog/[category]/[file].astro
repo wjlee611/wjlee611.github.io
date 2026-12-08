@@ -39,6 +39,12 @@ const currentIndex = categoryPosts.findIndex((p) => p.id === post.id);
 const olderPost =
   currentIndex + 1 < categoryPosts.length ? categoryPosts[currentIndex + 1] : null;
 const newerPost = currentIndex > 0 ? categoryPosts[currentIndex - 1] : null;
+
+// TAGS / NAVIGATE are separate sections between the article and COMMENTS.
+// Dividers are conditional so two are never rendered back to back: the one
+// after the article is skipped when no TAGS/NAVIGATE section follows it.
+const hasTags = post.data.tags.length > 0;
+const hasNav = Boolean(olderPost || newerPost);
 ---
 
 <BaseLayout
@@ -74,10 +80,15 @@ const newerPost = currentIndex > 0 ? categoryPosts[currentIndex - 1] : null;
     <Content components={{ YT }} />
   </article>
 
-  <Divider />
+  {
+    /* Divider after the article, but only when a TAGS/NAVIGATE section
+       follows — otherwise it would sit back-to-back with the pre-COMMENTS
+       divider. */
+    (hasTags || hasNav) && <Divider />
+  }
 
   {
-    post.data.tags.length > 0 && (
+    hasTags && (
       <section class="mt-8">
         <SectionLabel label="TAGS" />
         <ul class="mt-3 flex flex-wrap gap-x-3 gap-y-1">
@@ -89,44 +100,48 @@ const newerPost = currentIndex > 0 ? categoryPosts[currentIndex - 1] : null;
     )
   }
 
-  {(olderPost || newerPost) && (
-    <nav>
-      <SectionLabel label="NAVIGATE" class="mt-8" />
-      <div class="pn relative mt-6 pt-6 grid gap-6 sm:grid-cols-2">
-        <span class="dash-x absolute top-0 left-0 right-0" aria-hidden="true"></span>
-        <span class="pn-l" aria-hidden="true"></span>
-        <span class="pn-r" aria-hidden="true"></span>
-        {olderPost && (
-          <span
-            class="node pn-node-older absolute left-0"
-            style="top: calc(var(--node) / -2)"
-            aria-hidden="true"></span>
-        )}
-        {newerPost && (
-          <span
-            class="node pn-node-newer absolute right-0"
-            style="top: calc(var(--node) / -2)"
-            aria-hidden="true"></span>
-        )}
-        {olderPost && (
-          <a href={postHref(olderPost)} class="pn-older group">
-            <span class="label-mono block">← 이전 글</span>
-            <span class="mt-1 block text-sm font-medium group-hover:text-accent">
-              {olderPost.data.title}
-            </span>
-          </a>
-        )}
-        {newerPost && (
-          <a href={postHref(newerPost)} class="pn-newer group sm:text-right">
-            <span class="label-mono block">다음 글 →</span>
-            <span class="mt-1 block text-sm font-medium group-hover:text-accent">
-              {newerPost.data.title}
-            </span>
-          </a>
-        )}
-      </div>
-    </nav>
-  )}
+  {hasTags && hasNav && <Divider />}
+
+  {
+    hasNav && (
+      <nav>
+        <SectionLabel label="NAVIGATE" class="mt-8" />
+        <div class="pn relative mt-6 pt-6 grid gap-6 sm:grid-cols-2">
+          <span class="dash-x absolute top-0 left-0 right-0" aria-hidden="true"></span>
+          <span class="pn-l" aria-hidden="true"></span>
+          <span class="pn-r" aria-hidden="true"></span>
+          {olderPost && (
+            <span
+              class="node pn-node-older absolute left-0"
+              style="top: calc(var(--node) / -2)"
+              aria-hidden="true"></span>
+          )}
+          {newerPost && (
+            <span
+              class="node pn-node-newer absolute right-0"
+              style="top: calc(var(--node) / -2)"
+              aria-hidden="true"></span>
+          )}
+          {olderPost && (
+            <a href={postHref(olderPost)} class="pn-older group">
+              <span class="label-mono block">← 이전 글</span>
+              <span class="mt-1 block text-sm font-medium group-hover:text-accent">
+                {olderPost.data.title}
+              </span>
+            </a>
+          )}
+          {newerPost && (
+            <a href={postHref(newerPost)} class="pn-newer group sm:text-right">
+              <span class="label-mono block">다음 글 →</span>
+              <span class="mt-1 block text-sm font-medium group-hover:text-accent">
+                {newerPost.data.title}
+              </span>
+            </a>
+          )}
+        </div>
+      </nav>
+    )
+  }
 
   <Divider />
 

@@ -25,14 +25,15 @@ const projectItems = await Promise.all(
     <h1 class="mt-4 text-2xl font-bold">Hello world!</h1>
     <div class="mt-6 flex flex-col gap-8 sm:flex-row">
       <div class="shrink-0">
-        <img
-          src="/images/woong_profile_image.jpeg"
-          alt="wjlee611 프로필 사진"
-          width={96}
-          height={96}
-          class="h-24 w-24 object-cover"
-          style="outline: 1px dashed var(--line); outline-offset: 4px;"
-        />
+        <div class="photo-frame">
+          <img
+            src="/images/woong_profile_image.jpeg"
+            alt="wjlee611 프로필 사진"
+            width={96}
+            height={96}
+            class="h-24 w-24 object-cover"
+          />
+        </div>
         <p class="mt-2 text-center text-xs text-muted">2023.09.12</p>
       </div>
       <div class="min-w-0 flex-1">

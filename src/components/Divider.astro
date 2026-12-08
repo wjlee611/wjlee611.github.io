@@ -6,14 +6,14 @@ import Cross from './Cross.astro';
  * the frame rails), with `+` crosshairs where it meets the rails.
  */
 interface Props {
-  /** Replaces the default margins (`-mx-5 my-10`). */
+  /** Replaces the default margins (`mx-[calc(-1*var(--panel-pad))] my-10`). */
   class?: string;
 }
 
 const { class: className } = Astro.props;
 ---
 
-<div class={`relative dash-x ${className ?? '-mx-5 my-10'}`.trim()} aria-hidden="true">
+<div class={`relative dash-x ${className ?? 'mx-[calc(-1*var(--panel-pad))] my-10'}`.trim()} aria-hidden="true">
   <Cross x="left" y="top" />
   <Cross x="right" y="top" />
 </div>

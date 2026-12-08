@@ -21,6 +21,17 @@
   --grid-size: 24px;
   --node: 7px;
   --panel: color-mix(in oklab, var(--bg) 86%, transparent);
+  /* Dashed-line system: every frame line is drawn with these gradients so the
+   * dash length is identical across browsers and orientations (a real
+   * `border: dashed` is not). --dash-h for 1px-high lines, --dash-v for
+   * 1px-wide ones. */
+  --dash: 3px;
+  --dash-gap: 3px;
+  --dash-h: repeating-linear-gradient(to right, var(--line) 0 var(--dash), transparent var(--dash) calc(var(--dash) + var(--dash-gap)));
+  --dash-v: repeating-linear-gradient(to bottom, var(--line) 0 var(--dash), transparent var(--dash) calc(var(--dash) + var(--dash-gap)));
+  /* Horizontal padding of the framed panel; main, header and footer rows all
+   * use it so their columns line up with the frame rails. */
+  --panel-pad: 1.25rem;
   color-scheme: light;
 }
 
@@ -34,6 +45,9 @@
   --accent-hover: #6ee391;
   --grid: rgb(230 232 234 / 0.08);
   --line: rgb(230 232 234 / 0.18);
+  /* Re-declared so the dash gradients resolve against the dark --line. */
+  --dash-h: repeating-linear-gradient(to right, var(--line) 0 var(--dash), transparent var(--dash) calc(var(--dash) + var(--dash-gap)));
+  --dash-v: repeating-linear-gradient(to bottom, var(--line) 0 var(--dash), transparent var(--dash) calc(var(--dash) + var(--dash-gap)));
   color-scheme: dark;
 }
 
@@ -80,17 +94,36 @@ body {
  * small `+` crosshairs mark where frame lines cross.
  * ------------------------------------------------------------------------- */
 
-/* Vertical dashed rails framing the content column. */
+/* Vertical rails framing the content column: one 1px-wide gradient line per
+ * side (::before/::after). z-index 20 keeps them above the <main> panel
+ * (z-10) and below the sticky header (z-50), so the vertical lines have the
+ * exact same colour, opacity and dash pattern as the horizontal ones. */
 .frame-rails {
   position: fixed;
   inset-block: 0;
   left: 50%;
   width: min(100%, var(--container-content));
   transform: translateX(-50%);
-  border-inline: 1px dashed var(--line);
   pointer-events: none;
-  z-index: 0;
-  animation: draw-y 600ms ease-out both;
+  z-index: 20;
+}
+
+.frame-rails::before,
+.frame-rails::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background-image: var(--dash-v);
+}
+
+.frame-rails::before {
+  left: 0;
+}
+
+.frame-rails::after {
+  right: 0;
 }
 
 @media (width < 40rem) {
@@ -99,33 +132,15 @@ body {
   }
 }
 
-@keyframes draw-y {
-  from {
-    clip-path: inset(0 0 100% 0);
-  }
-  to {
-    clip-path: inset(0);
-  }
-}
-
-@keyframes draw-x {
-  from {
-    clip-path: inset(0 100% 0 0);
-  }
-  to {
-    clip-path: inset(0);
-  }
-}
-
-/* Header / footer dashed rules, drawn on load. */
+/* Header / footer rules: static 1px gradient lines (no draw-in animation). */
 .site-header::after,
 .site-footer::before {
   content: "";
   position: absolute;
   left: 0;
   right: 0;
-  border-top: 1px dashed var(--line);
-  animation: draw-x 600ms ease-out both;
+  height: 1px;
+  background-image: var(--dash-h);
 }
 
 .site-header::after {
@@ -134,6 +149,30 @@ body {
 
 .site-footer::before {
   top: 0;
+}
+
+/* Profile photo (portfolio intro): a dashed frame 4px outside the image —
+ * replaces `outline: 1px dashed` + `outline-offset: 4px`, drawn with the
+ * shared dash gradients (four background layers, one per side). The wrapper
+ * hugs the block-level <img>; the frame sits on its ::after. */
+.photo-frame {
+  position: relative;
+  width: fit-content;
+}
+
+.photo-frame::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  pointer-events: none;
+  background-image:
+    var(--dash-h),
+    var(--dash-v),
+    var(--dash-h),
+    var(--dash-v);
+  background-size: 100% 1px, 1px 100%, 100% 1px, 1px 100%;
+  background-position: 0 0, 100% 0, 0 100%, 0 0;
+  background-repeat: no-repeat;
 }
 
 /* `+` crosshair (Cross.astro), centred on its anchor point. */
@@ -200,12 +239,16 @@ body {
   border-color: var(--accent);
 }
 
+/* Dashed primitives: a 1px-high element painted with the horizontal dash
+ * gradient, a 1px-wide element with the vertical one. */
 .dash-x {
-  border-top: 1px dashed var(--line);
+  height: 1px;
+  background-image: var(--dash-h);
 }
 
 .dash-y {
-  border-left: 1px dashed var(--line);
+  width: 1px;
+  background-image: var(--dash-v);
 }
 
 .label-mono {
@@ -261,7 +304,8 @@ nav a:focus-visible .nav-station {
   top: 0;
   bottom: 0;
   left: calc(var(--node) / 2);
-  border-left: 1px dashed var(--line);
+  width: 1px;
+  background-image: var(--dash-v);
 }
 
 .rail-item {
@@ -442,30 +486,57 @@ html[data-scene-base='portfolio'] main {
   content: none;
 }
 
-/* Heading anchors injected by rehype-autolink-headings */
+/* Heading anchors injected by rehype-autolink-headings. The heading is
+ * `relative` (below); the anchor is taken out of flow and its dot placed so
+ * it sits exactly on the left frame line — whatever the heading size —
+ * centred vertically on the heading's first line. */
 .prose :is(h1, h2, h3, h4, h5, h6) {
   position: relative;
   scroll-margin-top: 5rem;
+  /* The heading's own line-height, exported for the anchor's dot. Custom
+   * properties are substituted as tokens and `lh` resolves where it is USED,
+   * so this only equals the heading's line-height because the anchor inherits
+   * a non-zero line-height from here (it must NOT set `line-height: 0`). */
+  --hl: 1lh;
 }
 
 .prose .anchor {
   position: absolute;
-  margin-left: -1.1em;
+  /* The anchor box IS the dot: a --node square taken out of flow, so top/left
+   * position the dot itself instead of an inflated inline line box. */
+  display: block;
+  width: var(--node);
+  height: var(--node);
+  /* -panel-pad reaches the frame line; -node/2 + 0.5px centres the dot on
+   * its 1px width. */
+  left: calc(-1 * var(--panel-pad) - var(--node) / 2 + 0.5px);
+  /* --hl is the heading's line-height (inherited through line-height). No
+   * `line-height: 0` here on purpose: `lh` resolves at the point of use, so
+   * zeroing the anchor's line-height would collapse --hl to 0. */
+  top: calc(var(--hl) / 2 - var(--node) / 2);
+  margin: 0;
   color: var(--muted);
   text-decoration: none;
   opacity: 0;
   transition: opacity 0.15s ease;
 }
 
-/* Hollow node instead of the "#" glyph; fills with accent on hover/focus. */
+/* Hollow node instead of the "#" glyph; fills with accent on hover/focus.
+ * The span and its ::before fill the anchor, so the --node box is exactly the
+ * dot (no inline line-box padding around it). */
+.prose .anchor .icon-link {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 .prose .anchor .icon-link::before {
   content: "";
-  display: inline-block;
-  width: var(--node);
-  height: var(--node);
+  display: block;
+  width: 100%;
+  height: 100%;
   border: 1px solid var(--line);
   border-radius: 9999px;
-  vertical-align: middle;
 }
 
 .prose :is(h1, h2, h3, h4, h5, h6):hover .anchor .icon-link::before,
@@ -487,13 +558,19 @@ html[data-scene-base='portfolio'] main {
   margin-inline: auto;
 }
 
-/* Horizontal rules and blockquote borders: dashed 1px lines. */
+/* Horizontal rules and blockquote borders: dashed 1px lines drawn with the
+ * shared gradients. The hr is a 1px-high element; the blockquote keeps a real
+ * left border, painted through border-image. */
 .prose hr {
-  border-top: 1px dashed var(--line);
+  border: 0;
+  height: 1px;
+  background-image: var(--dash-h);
 }
 
 .prose blockquote {
-  border-left: 1px dashed var(--line);
+  border: 0;
+  border-left: 1px solid;
+  border-image: var(--dash-v) 1;
 }
 
 /* KaTeX display math may overflow wide viewports */
@@ -507,12 +584,24 @@ html[data-scene-base='portfolio'] main {
  * Callouts — posts contain plain HTML elements <tip>, <notice>, <warning>.
  * ------------------------------------------------------------------------- */
 .prose :is(tip, notice, warning) {
+  /* Dashed frame in the callout colour. One border-image gradient cannot dash
+   * all four sides, so the frame is four background layers (top / right /
+   * bottom / left); the tinted fill stays the background colour. */
+  --dc: color-mix(in oklab, var(--c) 55%, transparent);
   display: block;
   margin: 1.25rem 0;
   padding: 0.75rem 1rem 0.75rem 2.75rem;
-  border: 1px dashed color-mix(in oklab, var(--c) 55%, transparent);
+  border: 0;
   border-radius: 0;
-  background: color-mix(in oklab, var(--c) 7%, transparent);
+  background-color: color-mix(in oklab, var(--c) 7%, transparent);
+  background-image:
+    repeating-linear-gradient(to right, var(--dc) 0 var(--dash), transparent var(--dash) calc(var(--dash) + var(--dash-gap))),
+    repeating-linear-gradient(to bottom, var(--dc) 0 var(--dash), transparent var(--dash) calc(var(--dash) + var(--dash-gap))),
+    repeating-linear-gradient(to right, var(--dc) 0 var(--dash), transparent var(--dash) calc(var(--dash) + var(--dash-gap))),
+    repeating-linear-gradient(to bottom, var(--dc) 0 var(--dash), transparent var(--dash) calc(var(--dash) + var(--dash-gap)));
+  background-size: 100% 1px, 1px 100%, 100% 1px, 1px 100%;
+  background-position: 0 0, 100% 0, 0 100%, 0 0;
+  background-repeat: no-repeat;
   position: relative;
 }
 
@@ -603,9 +692,6 @@ html[data-scene-base='portfolio'] main {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .frame-rails,
-  .site-header::after,
-  .site-footer::before,
   .node {
     animation: none;
   }
