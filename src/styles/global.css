@@ -55,6 +55,12 @@
   /* Width of the post-page aside lane (TOC column), right of the content
    * column; only used on pages flagged `html[data-aside]` at >= 80rem. */
   --aside-w: 16rem;
+  /* Width of the portfolio index/panel lanes (the constellation page's side
+   * columns), outside the frame rails; only used on
+   * `html[data-scene-base='portfolio']` at >= 80rem. Shrinks with the
+   * viewport (half the gap between the frame edge and the screen edge, minus
+   * a margin) between 16rem and 24rem. */
+  --pf-lane: clamp(16rem, 50vw - 21.25rem - 2rem, 24rem);
   color-scheme: light;
 }
 
@@ -169,6 +175,17 @@ body {
   display: none;
 }
 
+/* The two portfolio lane lines (index lane's outer edge L', panel lane's
+ * outer edge R'): one per side OUTSIDE the frame rails, shown only on
+ * `html[data-scene-base='portfolio']` at >= 80rem, where the index/panel
+ * lanes hang off the frame. Same zero-thickness + border-image recipe as
+ * the rails; R' uses the same-start-edge rule (`left: calc(100% + lane -
+ * 1px)`). Hidden otherwise. */
+.frame-lane-l,
+.frame-lane-r {
+  display: none;
+}
+
 @media (width >= 80rem) {
   html[data-aside] .frame-rails {
     width: calc(var(--content-w) + var(--aside-w));
@@ -183,6 +200,25 @@ body {
     width: 0;
     border-left: 1px solid;
     border-image: var(--frame-dash-v) 0 0 0 1;
+  }
+
+  html[data-scene-base='portfolio'] .frame-lane-l,
+  html[data-scene-base='portfolio'] .frame-lane-r {
+    display: block;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 0;
+    border-left: 1px solid;
+    border-image: var(--frame-dash-v) 0 0 0 1;
+  }
+
+  html[data-scene-base='portfolio'] .frame-lane-l {
+    left: calc(-1 * var(--pf-lane));
+  }
+
+  html[data-scene-base='portfolio'] .frame-lane-r {
+    left: calc(100% + var(--pf-lane) - 1px);
   }
 }
 
@@ -341,6 +377,27 @@ body {
   html[data-aside] .cross--aside {
     display: block !important;
     right: calc(-4px - var(--aside-w));
+  }
+}
+
+/* Crosses on the portfolio lane lines (L' / R'): copies of the corner
+ * crosses pushed one --pf-lane further out, shown only on
+ * `html[data-scene-base='portfolio']` at >= 80rem. `!important` beats the
+ * base `.cross` display rules in both states. */
+.cross--lane-l,
+.cross--lane-r {
+  display: none !important;
+}
+
+@media (width >= 80rem) {
+  html[data-scene-base='portfolio'] .cross--lane-l {
+    display: block !important;
+    left: calc(-4px - var(--pf-lane));
+  }
+
+  html[data-scene-base='portfolio'] .cross--lane-r {
+    display: block !important;
+    right: calc(-4px - var(--pf-lane));
   }
 }
 
@@ -748,10 +805,292 @@ details .toc-rail a {
   animation: none;
 }
 
-/* Portfolio home only: a slightly more transparent content column so the
- * sharper scene shape shows through behind it. */
+/* ---------------------------------------------------------------------------
+ * Portfolio home (P2): the page itself is an interactive constellation.
+ * The persisted canvas (scene.ts) draws the 42-point sphere; the page
+ * supplies three parts around it: an INDEX (the nodes' table of contents),
+ * a STAGE (the empty block that says where the sphere is drawn) and a
+ * PANEL (one article per node). At >= 80rem the index and panel hang off
+ * the framed column as lanes (frame lines L'/R' + header/footer crosses),
+ * with a viewport-high stage; below that everything falls back to normal
+ * flow inside the column: a horizontal chip-rail index, a stage block,
+ * then the panel. Scoped to `html[data-scene-base='portfolio']`.
+ * ------------------------------------------------------------------------- */
+
+/* The sphere shows through: main carries no background of its own, and
+ * pointer events pass through it to the canvas (which takes events only
+ * while `scene:interactive` is on). The lanes re-enable events for
+ * themselves and their content (pointer-events is inherited). */
 html[data-scene-base='portfolio'] main {
-  background: color-mix(in oklab, var(--bg) 78%, transparent);
+  background: transparent;
+  pointer-events: none;
+}
+
+html[data-scene-base='portfolio'] .pf-index,
+html[data-scene-base='portfolio'] .pf-panel {
+  pointer-events: auto;
+}
+
+/* The stage stays event-transparent: drag/click reach the canvas below. */
+html[data-scene-base='portfolio'] .pf-stage {
+  pointer-events: none;
+}
+
+/* The anchor node: the screen point the scene's anchor line joins the
+ * selected vertex to. It tracks the ACTIVE article's SectionLabel dot —
+ * the page script (syncStageAnchor in index.astro) sets its `top` inline
+ * on every sync so the dot stays on the label row's centre height while
+ * the panel scrolls, and hides it below 80rem (there the line points at
+ * the SectionLabel dot itself). The `top`/`font-size`/`--hl` values here
+ * are the no-JS fallback for >= 80rem: the anchor's font-size is the
+ * label-mono 11px, so the inherited line-height makes `lh` equal the
+ * label row's line box and the dot centres on the first row (the rails'
+ * `lh` technique, E1). `left` is overridden per breakpoint (below: the
+ * dot is hidden; at >= 80rem: centred on the M frame line). */
+html[data-scene-base='portfolio'] .pf-anchor {
+  position: absolute;
+  font-size: 11px;
+  --hl: 1lh;
+  top: calc(2.5rem + var(--hl) / 2 - var(--node) / 2);
+}
+
+/* Articles: stacked without JS (the index links scroll to them); with JS
+ * only the selected one shows (the rule below). */
+html[data-scene-base='portfolio'] .pf-item + .pf-item {
+  margin-top: 3rem;
+}
+
+/* MDX bodies sit a touch smaller than the default prose size. */
+html[data-scene-base='portfolio'] .pf-panel .prose {
+  font-size: 0.9375rem;
+}
+
+/* With JS: only the selected article is visible (selection drives
+ * `.is-active`); without JS everything stays visible. */
+.js .pf-item:not(.is-active) {
+  display: none;
+}
+
+/* Below the three-lane layout: normal flow inside the column. */
+@media (width < 80rem) {
+  /* The index becomes a horizontal chip rail at the top: group labels are
+   * hidden, entries are compact chips in a scrollable row. */
+  html[data-scene-base='portfolio'] .pf-index {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding-block: 0.5rem;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    /* The chip rail's scrollbar is hidden: the page script keeps the
+     * selected chip centred in the rail as the selection changes. */
+    scrollbar-width: none;
+  }
+
+  html[data-scene-base='portfolio'] .pf-index::-webkit-scrollbar {
+    display: none;
+  }
+
+  html[data-scene-base='portfolio'] .pf-index > .label-mono {
+    display: none;
+  }
+
+  html[data-scene-base='portfolio'] .pf-index .rail {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex: none;
+  }
+
+  /* The rail's vertical dashed line has no place in a horizontal row. */
+  html[data-scene-base='portfolio'] .pf-index .rail::before {
+    display: none;
+  }
+
+  html[data-scene-base='portfolio'] .pf-index .rail-item {
+    padding-left: 0;
+  }
+
+  html[data-scene-base='portfolio'] .pf-index .rail-head {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.3rem 0.75rem;
+    border: 1px solid var(--border);
+    white-space: nowrap;
+  }
+
+  /* The chip leads with its node inline (no absolute dot positioning). */
+  html[data-scene-base='portfolio'] .pf-index .rail-head > .node {
+    position: static;
+  }
+
+  /* The selected entry's chip picks up the accent colour. */
+  html[data-scene-base='portfolio']
+    .pf-index
+    .rail-item:has(> .rail-head[aria-current='true'])
+    > .rail-head {
+    border-color: var(--accent);
+  }
+
+  html[data-scene-base='portfolio'] .pf-stage {
+    height: 60vh;
+  }
+
+  html[data-scene-base='portfolio'] .pf-panel {
+    position: relative;
+    padding-top: 2.5rem;
+  }
+
+  /* The anchor dot belongs to the lane layout (>= 80rem) only — below that
+   * it would hang half off-screen at the column's left edge. The scene's
+   * anchor line instead points at the active article's SectionLabel dot
+   * itself (the page script sends that dot's centre), wherever it is on
+   * the page. */
+  html[data-scene-base='portfolio'] .pf-anchor {
+    display: none;
+  }
+
+  /* ...and that dot is filled accent while its article is the selection,
+   * so it reads as the anchor point. */
+  html[data-scene-base='portfolio'] .pf-item.is-active > :first-child > .node {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+}
+
+@media (width < 40rem) {
+  html[data-scene-base='portfolio'] .pf-stage {
+    height: 50vh;
+  }
+}
+
+/* >= 80rem: one viewport-high stage, three lanes. */
+@media (width >= 80rem) {
+  html[data-scene-base='portfolio'] main {
+    /* `flex: none` is needed for the explicit height to win: <main> carries
+     * Tailwind's `flex-1` (flex: 1 1 0%), and with a 0% basis the height
+     * would be ignored on the main axis. The footer sits below the fold. */
+    flex: none;
+    height: calc(100dvh - 3.5rem);
+    padding-block: 0;
+    position: relative;
+  }
+
+  html[data-scene-base='portfolio'] .pf-stage {
+    position: absolute;
+    inset: 0;
+  }
+
+  /* The two lanes: full-height columns hanging off main's sides. */
+  html[data-scene-base='portfolio'] .pf-index,
+  html[data-scene-base='portfolio'] .pf-panel {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: var(--pf-lane);
+    padding: 2.5rem var(--panel-pad);
+    /* Long words wrap inside the narrow lanes instead of overflowing. */
+    overflow-wrap: anywhere;
+    /* Thin lane scrollbars in the line colour on a transparent track.
+     * scrollbar-color is inherited, so the panel lane's scroll container
+     * (.pf-scroll, see below) picks it up from .pf-panel. */
+    scrollbar-color: var(--line) transparent;
+  }
+
+  /* The index lane scrolls itself (nothing of it hangs outside the box). */
+  html[data-scene-base='portfolio'] .pf-index {
+    right: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+
+  /* The panel lane does NOT scroll itself: the anchor dot is centred on
+   * the M frame line, i.e. half of it hangs outside the lane's left edge,
+   * and a scroll container clips everything at its padding edge (a
+   * positive `overflow-clip-margin` cannot extend it there either). The
+   * articles scroll inside `.pf-scroll` instead, so the panel box stays
+   * unclipped and the anchor shows in full. Side effect (intended): the
+   * anchor is lane chrome and no longer scrolls away with the content —
+   * the selection line keeps pointing at it while articles scroll. */
+  html[data-scene-base='portfolio'] .pf-panel {
+    left: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+
+  html[data-scene-base='portfolio'] .pf-scroll {
+    flex: 1 1 0%;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+
+  /* The anchor centres on the M frame line: the 1 px line sits just inside
+   * the panel's left edge, so its centre is 0.5 px left of the panel box —
+   * hence `- 0.5px` (the dot's centre lands exactly on the line centre).
+   * `top` is set inline by the page script (label-row tracking). */
+  html[data-scene-base='portfolio'] .pf-anchor {
+    left: calc(-1 * var(--node) / 2 - 0.5px);
+  }
+
+  /* Stack metric rows inside the lane: a grid (label | meter+value) that
+   * never overflows even at the narrowest lane — the label track shrinks
+   * to min 0 and wraps, the meter track keeps its content width, and the
+   * "n / 100" value moves under the dot meter. Below 80rem the rows keep
+   * their flex layout (the column is wide enough). */
+  html[data-scene-base='portfolio'] .pf-panel dl > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  html[data-scene-base='portfolio'] .pf-panel dl > div > dt {
+    /* Override the fixed w-36: the minmax(0, 1fr) track owns the width. */
+    width: auto;
+  }
+
+  html[data-scene-base='portfolio'] .pf-panel dl > div > dd {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.25rem;
+  }
+
+  html[data-scene-base='portfolio'] .pf-panel dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The intro's photo + text stack vertically inside the lane. */
+  html[data-scene-base='portfolio'] .pf-item .pf-intro {
+    flex-direction: column;
+  }
+
+  /* Index: breathing room between groups. */
+  html[data-scene-base='portfolio'] .pf-index > .label-mono {
+    margin-top: 1.75rem;
+  }
+
+  html[data-scene-base='portfolio'] .pf-index > .label-mono:first-child {
+    margin-top: 0;
+  }
+
+  html[data-scene-base='portfolio'] .pf-index .rail-item {
+    padding-block: 0.375rem;
+  }
+}
+
+/* Sphere-driven hover marks the matching index link like :hover does. */
+html[data-scene-base='portfolio'] .pf-index .rail-row.is-hover .rail-title {
+  color: var(--accent);
+}
+
+html[data-scene-base='portfolio'] .pf-index .rail-row.is-hover > .node {
+  background: var(--accent);
+  border-color: var(--accent);
 }
 
 /* ---------------------------------------------------------------------------
@@ -989,33 +1328,6 @@ html[data-scene-base='portfolio'] main {
 
 .prose :is(tip, notice, warning) > * + * {
   margin-top: 0.5rem;
-}
-
-/* ---------------------------------------------------------------------------
- * Scroll reveal — portfolio home sections fade/slide in once when scrolled
- * into view (IntersectionObserver in index.astro). Gated on the `js` class
- * (set by the theme-init script) so content stays visible without JS, and on
- * prefers-reduced-motion.
- * ------------------------------------------------------------------------- */
-.js [data-reveal] {
-  opacity: 0;
-  transform: translateY(12px);
-  transition:
-    opacity 0.5s ease,
-    transform 0.5s ease;
-}
-
-.js [data-reveal].is-visible {
-  opacity: 1;
-  transform: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .js [data-reveal] {
-    opacity: 1;
-    transform: none;
-    transition: none;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

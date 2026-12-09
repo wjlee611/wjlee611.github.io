@@ -647,10 +647,12 @@ function drawVertexRing(i: number, extra: number, alpha: number) {
   ctx.stroke();
 }
 
-/** Labels: an 8 px tick to the upper right, then the text. */
+/** Labels: an 8 px tick to the upper right, then the text — mirrored to the
+ *  upper left (tick upper-left, text right-aligned to the left of the tick
+ *  end) when the text would end beyond `cssW - 8`, so labels near the right
+ *  viewport edge stay fully on screen. */
 function drawLabels() {
   if (!ctx) return;
-  ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.font = `11px ${monoFont}`;
   // `letterSpacing` is ignored where unsupported.
@@ -667,17 +669,23 @@ function drawLabels() {
     }
     const alpha = depthAlpha(p.z);
     const d = vertexRadius(i, (1 - p.z) / 2) + 2;
-    const tx = Math.SQRT1_2;
+    const label = node.label.toUpperCase();
+    // Text is drawn 3 px past the tick's end; if that run would end beyond
+    // cssW - 8, flip the whole label to the left side of the vertex.
+    const flip =
+      p.x + Math.SQRT1_2 * (d + 8) + 3 + ctx.measureText(label).width > cssW - 8;
+    const tx = flip ? -Math.SQRT1_2 : Math.SQRT1_2;
     const ty = -Math.SQRT1_2;
     ctx.strokeStyle = fgColor;
     ctx.fillStyle = fgColor;
     ctx.globalAlpha = alpha;
     ctx.lineWidth = 1;
+    ctx.textAlign = flip ? 'right' : 'left';
     ctx.beginPath();
     ctx.moveTo(p.x + tx * d, p.y + ty * d);
     ctx.lineTo(p.x + tx * (d + 8), p.y + ty * (d + 8));
     ctx.stroke();
-    ctx.fillText(node.label.toUpperCase(), p.x + tx * (d + 8) + 3, p.y + ty * (d + 8));
+    ctx.fillText(label, p.x + tx * (d + 8) + (flip ? -3 : 3), p.y + ty * (d + 8));
   }
 }
 

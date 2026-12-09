@@ -1,6 +1,5 @@
 ﻿---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import Divider from '../components/Divider.astro';
 import SectionLabel from '../components/SectionLabel.astro';
 import { getCollection, render } from 'astro:content';
 import { contributes } from '../data/contributes';
@@ -16,394 +15,922 @@ const projectItems = await Promise.all(
     return { project, Content };
   }),
 );
+
+// --- Constellation nodes ------------------------------------------------------
+// Every portfolio item is one node of the constellation: the HTML carries the
+// slot name in `data-slot` and the client resolves it to a vertex index with
+// `constellationSlots()` (same geometry the background scene uses), so the
+// page and the canvas never disagree about where a node sits.
+//
+// Group order for the index (and for the keyboard ←/→ walk):
+//   ME, PROJECTS, STACK, CONTRIBUTIONS, HISTORY (+NOW last), CONTACT.
+//
+// Slots:
+//   me                → top
+//   project (1–5)     → upper:0–4      project (6–7) → lower:0–1
+//   stack flutter/react/next-js → lower:2–4
+//   contact           → bottom
+//   history 0–8       → band:0–8       now → band:9
+//   commit k          → flutter:k — the first midpoints of the Flutter corner's
+//                       incident edges (lower:2) that are not band edges.
+const pad2 = (n: number): string => String(n).padStart(2, '0');
+const slugify = (name: string): string => name.toLowerCase().replace(/\s+/g, '-');
+
+// All commits across packages, in order — one constellation node each.
+const commitNodes = contributes.flatMap((contribute) =>
+  contribute.commits.map((commit) => ({
+    ...commit,
+    packageName: contribute.packageName,
+    packageHref: contribute.packageHref,
+  })),
+);
+
+// Project slots: order 1–5 → upper:0–4, order 6–7 → lower:0–1.
+const projectSlot = (order: number): string =>
+  order <= 5 ? `upper:${order - 1}` : `lower:${order - 6}`;
+
+// The three stacks sit at lower:2–4; the Flutter corner (lower:2) also
+// carries the contribution commits as incident midpoints (flutter:k).
+const stackSlot = (index: number): string => `lower:${index + 2}`;
+
+// Active projects: NOW links to them.
+const activeProjects = projectItems.filter(({ project }) => project.data.active);
+
+// Index entries per group (also the keyboard order: the panel articles are
+// rendered in this exact order).
+const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
+  { label: 'ME', nodes: [{ id: 'me', title: 'ME' }] },
+  {
+    label: 'PROJECTS',
+    nodes: projectItems.map(({ project }) => ({
+      id: `project-${project.id}`,
+      title: project.data.name,
+    })),
+  },
+  {
+    label: 'STACK',
+    nodes: stacks.map((tech) => ({
+      id: `stack-${slugify(tech.name)}`,
+      title: tech.name,
+    })),
+  },
+  {
+    label: 'CONTRIBUTIONS',
+    nodes: commitNodes.map((commit) => ({
+      id: `commit-${commit.name}`,
+      title: commit.packageName,
+    })),
+  },
+  {
+    label: 'HISTORY',
+    nodes: [
+      ...history.map((item, index) => ({ id: `history-${index}`, title: item.title })),
+      { id: 'now', title: 'NOW' },
+    ],
+  },
+  { label: 'CONTACT', nodes: [{ id: 'contact', title: 'CONTACT' }] },
+];
 ---
 
 <BaseLayout title="웅덩이" scene="portfolio">
-  <!-- intro (old page: "Hello world!" + PortfolioTitle) -->
-  <section id="intro" data-reveal class="py-12">
-    <SectionLabel index={1} label="INTRO" data-section-label="" />
-    <h1 class="mt-4 text-2xl font-bold">Hello world!</h1>
-    <div class="mt-6 flex flex-col gap-8 sm:flex-row">
-      <div class="shrink-0">
-        <div class="photo-frame">
-          <img
-            src="/images/woong_profile_image.jpeg"
-            alt="wjlee611 프로필 사진"
-            width={96}
-            height={96}
-            class="h-24 w-24 object-cover"
-          />
-        </div>
-        <p class="mt-2 text-center text-xs text-muted">2023.09.12</p>
-      </div>
-      <div class="min-w-0 flex-1">
-        <p class="text-lg font-bold">방문자님 안녕하세요!</p>
-        <p class="mt-1 text-lg">
-          <span class="font-bold text-accent">dev. Woong</span> 입니다.
-        </p>
-        <p class="mt-4">
-          저는 현재 <span class="font-medium text-accent">광운대학교</span> 소프트웨어학부 에서 공부하고 있는 학생입니다.
-        </p>
-        <p class="mt-4">
-          또한, 현재 <span class="font-medium text-accent">Arkhive</span> 라는 서비스를 운영 중입니다.
-        </p>
-        <p class="mt-4">
-          저는 <span class="font-medium text-accent">Flutter</span> 를 이용한 앱 개발에 굉장한 관심을 갖고 있으며, <span class="font-medium text-accent">GDSC</span>, <span class="font-medium text-accent">UMC</span> 를 비롯한 여러 활동 경험이 있습니다.
-        </p>
-        <p class="mt-6 text-lg font-bold">걱정을 즐기는 개발자</p>
-        <p class="mt-2">저는 잔 걱정이 많은 편입니다.</p>
-        <p class="mt-2 italic text-muted">
-          '이대로 사회에 나가도 괜찮은걸까..?' -- 전역 7일 전
-        </p>
-        <p class="italic text-muted">
-          '다른 사람이 사용할 때도 성능이 잘 나오려나..?' -- Arkhive 출시 1달 전
-        </p>
-        <p class="mt-4">
-          하지만 이런 걱정을 할 때마다 항상 이를 극복할 수 있는 방향으로
-          행동해왔고, 그 결과 점점 성장하는 제 자신을 볼 수 있었습니다.
-        </p>
-        <p class="mt-6 text-lg font-bold">Links</p>
-        <ul class="mt-2 flex gap-5 text-sm">
-          <li>
-            {/* node + connector inside the <a>: the whole thing navigates and
-                the dot/line react to hovering the link itself. */}
-            <a
-              href="https://github.com/wjlee611"
-              target="_blank"
-              rel="noopener"
-              class="group inline-flex items-center gap-2 text-accent hover:text-accent-hover">
-              <span class="node" aria-hidden="true"></span>
-              <span class="connector w-3" aria-hidden="true"></span>
-              GitHub ↗
-            </a>
-          </li>
-        </ul>
-      </div>
-    </div>
-  </section>
-
-  <Divider />
-
-  <!-- projects (old page: "Projects") -->
-  <section id="projects" data-reveal class="py-12">
-    <SectionLabel as="h2" index={2} label="PROJECTS" data-section-label="" />
-    <ul class="rail mt-6">
+  <div class="pf">
+    <!-- Index lane: per group a label + a rail of `#id` links. Without JS the
+         links are plain anchors (they scroll to the stacked articles). -->
+    <nav class="pf-index" aria-label="포트폴리오 목차">
       {
-        projectItems.map(({ project, Content }) => (
-          <li class="rail-item group py-3" data-project={project.id}>
-            {/* Several links inside (MDX body, details): no .rail-row. The
-                dot centres on the icon + name + period block. */}
-            <div class="rail-head rail-head--center flex items-center gap-3">
-              <span class="node" aria-hidden="true"></span>
-              <span class="connector" aria-hidden="true"></span>
-              <img
-                src={project.data.icon}
-                alt={project.data.name}
-                width={40}
-                height={40}
-                loading="lazy"
-                class="h-10 w-10 shrink-0 rounded-md"
-              />
-              <div>
-                <h3 class="font-medium">{project.data.name}</h3>
-                <p class="flex items-center gap-2 font-mono text-xs text-muted">
-                  <span>{project.data.period}</span>
-                  {project.data.active && (
-                    <span class="label-mono text-accent">ACTIVE</span>
-                  )}
-                </p>
-              </div>
-            </div>
-            <div class="prose mt-4 max-w-none">
-              <Content />
-            </div>
-          </li>
+        groups.map((group, groupIndex) => (
+          <>
+            <p class="label-mono">{`${pad2(groupIndex + 1)} — ${group.label}`}</p>
+            <ul class="rail">
+              {group.nodes.map((node) => (
+                <li class="rail-item">
+                  <a class="rail-head rail-row group" href={`#${node.id}`} data-node={node.id}>
+                    <span class="node" aria-hidden="true"></span>
+                    <span class="rail-title">{node.title}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </>
         ))
       }
-    </ul>
-  </section>
+    </nav>
 
-  <Divider />
+    <!-- The stage: an empty block the persisted canvas draws the sphere in
+         (scene:stage). Pointer events pass through to the canvas. -->
+    <div class="pf-stage" aria-hidden="true"></div>
 
-  <!-- contributions (old page: "Contributes") -->
-  <section id="contributions" data-reveal class="py-12">
-    <SectionLabel as="h2" index={3} label="CONTRIBUTIONS" data-section-label="" />
-    <ul class="rail mt-6">
+    <!-- Panel lane: one article per node, rendered in index order. The
+         articles live in a `.pf-scroll` wrapper rather than directly in
+         the panel: at >= 80rem the wrapper is the scroll container, so
+         the panel box itself never clips — the anchor dot is centred on
+         the M frame line and half of it hangs outside the lane's left
+         edge (see global.css). -->
+    <section class="pf-panel" aria-live="polite">
+      <span class="node is-filled pf-anchor" aria-hidden="true"></span>
+      <div class="pf-scroll">
       {
-        contributes.map((contribute) => (
-          <li class="rail-item group py-3">
-            {/* Several links (package + commits): no .rail-row. The dot
-                anchors to the repo-name line. */}
-            <div class="rail-head">
-              <span class="node" aria-hidden="true"></span>
-              <span class="connector" aria-hidden="true"></span>
-              <a
-                href={contribute.packageHref}
-                target="_blank"
-                rel="noopener"
-                class="font-medium text-accent hover:text-accent-hover">
-                {contribute.packageName}
-              </a>
-            </div>
-            <ul class="mt-3 flex flex-col gap-4">
-              {
-                contribute.commits.map((commit) => (
-                  <li>
-                    <span class="flex items-center gap-2">
+        groups.map((group, groupIndex) => {
+          if (group.label === 'ME') {
+            return (
+              <article
+                id="me"
+                class="pf-item"
+                data-node="me"
+                data-slot="top"
+                data-label="ME"
+                data-kind="major"
+              >
+                <SectionLabel label="ME" />
+                <h2 class="mt-4 text-2xl font-bold">Hello world!</h2>
+                <div class="pf-intro mt-6 flex flex-col gap-8 sm:flex-row">
+                  <div class="shrink-0">
+                    <div class="photo-frame">
+                      <img
+                        src="/images/woong_profile_image.jpeg"
+                        alt="wjlee611 프로필 사진"
+                        width={96}
+                        height={96}
+                        class="h-24 w-24 object-cover"
+                      />
+                    </div>
+                    <p class="mt-2 text-center text-xs text-muted">2023.09.12</p>
+                  </div>
+                  <div class="min-w-0 flex-1">
+                    <p class="text-lg font-bold">방문자님 안녕하세요!</p>
+                    <p class="mt-1 text-lg">
+                      <span class="font-bold text-accent">dev. Woong</span> 입니다.
+                    </p>
+                    <p class="mt-4">
+                      저는 현재{' '}
+                      <span class="font-medium text-accent">광운대학교 소프트웨어학부</span> 에서
+                      공부하고 있는 학생입니다.
+                    </p>
+                    <p class="mt-4">
+                      또한, 현재 <span class="font-medium text-accent">Arkhive</span> 라는
+                      서비스를 운영 중입니다.
+                    </p>
+                    <p class="mt-4">
+                      저는 <span class="font-medium text-accent">Flutter</span> 를 이용한 앱
+                      개발에 굉장한 관심을 갖고 있으며, <span class="font-medium text-accent"
+                        >GDSC</span
+                      >, <span class="font-medium text-accent">UMC</span> 를 비롯한 여러 활동
+                      경험이 있습니다.
+                    </p>
+                    <p class="mt-6 text-lg font-bold">걱정을 즐기는 개발자</p>
+                    <p class="mt-2">저는 잔 걱정이 많은 편입니다.</p>
+                    <p class="mt-2 italic text-muted">
+                      '이대로 사회에 나가도 괜찮은걸까..?' -- 전역 7일 전
+                    </p>
+                    <p class="italic text-muted">
+                      '다른 사람이 사용할 때도 성능이 잘 나오려나..?' -- Arkhive 출시 1달 전
+                    </p>
+                    <p class="mt-4">
+                      하지만 이런 걱정을 할 때마다 항상 이를 극복할 수 있는 방향으로 행동해왔고,
+                      그 결과 점점 성장하는 제 자신을 볼 수 있었습니다.
+                    </p>
+                    <p class="mt-6 text-lg font-bold">Links</p>
+                    <ul class="mt-2 flex gap-5 text-sm">
+                      {/* node + connector inside the <a>: the whole thing navigates and
+                          the dot/line react to hovering the link itself. */}
+                      <li>
+                        <a
+                          href="https://github.com/wjlee611"
+                          target="_blank"
+                          rel="noopener"
+                          class="group inline-flex items-center gap-2 text-accent hover:text-accent-hover"
+                        >
+                          <span class="node" aria-hidden="true"></span>
+                          <span class="connector w-3" aria-hidden="true"></span>
+                          GitHub ↗
+                        </a>
+                      </li>
+                    </ul>
+                  </div>
+                </div>
+              </article>
+            );
+          }
+          if (group.label === 'PROJECTS') {
+            return (
+              <>
+                {projectItems.map(({ project, Content }, orderIndex) => (
+                  <article
+                    id={`project-${project.id}`}
+                    class="pf-item"
+                    data-node={`project-${project.id}`}
+                    data-slot={projectSlot(project.data.order)}
+                    data-label={`P/${pad2(project.data.order)} ${project.data.name}`}
+                    data-kind="major"
+                  >
+                    <SectionLabel
+                      label={`PROJECT ${pad2(orderIndex + 1)}/${pad2(projects.length)}`}
+                    />
+                    <div class="mt-4 flex items-center gap-3">
+                      <img
+                        src={project.data.icon}
+                        alt={project.data.name}
+                        width={40}
+                        height={40}
+                        loading="lazy"
+                        class="h-10 w-10 shrink-0 rounded-md"
+                      />
+                      <div>
+                        <h2 class="text-2xl font-bold">{project.data.name}</h2>
+                        <p class="flex items-center gap-2 font-mono text-xs text-muted">
+                          <span>{project.data.period}</span>
+                          {project.data.active && (
+                            <span class="label-mono text-accent">ACTIVE</span>
+                          )}
+                        </p>
+                      </div>
+                    </div>
+                    <div class="prose mt-4 max-w-none">
+                      <Content />
+                    </div>
+                  </article>
+                ))}
+              </>
+            );
+          }
+          if (group.label === 'STACK') {
+            return (
+              <>
+                {stacks.map((tech, techIndex) => (
+                  <article
+                    id={`stack-${slugify(tech.name)}`}
+                    class="pf-item"
+                    data-node={`stack-${slugify(tech.name)}`}
+                    data-slot={stackSlot(techIndex)}
+                    data-label={`S/ ${tech.name}`}
+                    data-kind="major"
+                  >
+                    <SectionLabel label={`STACK ${pad2(techIndex + 1)}/${pad2(stacks.length)}`} />
+                    <h2 class="mt-4 text-2xl font-bold">{tech.name}</h2>
+                    <dl class="mt-4 grid gap-x-10 gap-y-2.5 sm:grid-cols-2">
+                      {tech.metrics.map((metric) => (
+                        <div class="flex items-center gap-3 text-sm">
+                          <dt class="w-36 shrink-0 text-muted">{metric.label}</dt>
+                          <dd class="flex min-w-0 flex-1 items-center gap-2">
+                            {metric.scale !== undefined ? (
+                              <>
+                                <span
+                                  class="flex items-center gap-1"
+                                  style="--node: 6px"
+                                  aria-hidden="true"
+                                >
+                                  {Array.from({ length: 10 }, (_, i) => (
+                                    <span
+                                      class={
+                                        i < Math.round(metric.value / 10)
+                                          ? 'node is-filled'
+                                          : 'node'
+                                      }></span>
+                                  ))}
+                                </span>
+                                <span class="shrink-0 font-mono text-xs">
+                                  {metric.value} / {metric.scale}
+                                </span>
+                              </>
+                            ) : (
+                              <span class="font-mono text-xs tabular-nums">
+                                {metric.value}
+                              </span>
+                            )}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                    {techIndex === 0 && (
+                      <div class="mt-6">
+                        <p class="label-mono">CONTRIBUTIONS</p>
+                        <ul class="mt-2 flex flex-col gap-2 text-sm">
+                          {commitNodes.map((commit) => (
+                            <li>
+                              <a
+                                href={`#commit-${commit.name}`}
+                                class="group inline-flex items-center gap-2 text-accent hover:text-accent-hover"
+                              >
+                                <span class="node" aria-hidden="true"></span>
+                                <span class="connector w-3" aria-hidden="true"></span>
+                                {commit.packageName} · {commit.name}
+                              </a>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </article>
+                ))}
+              </>
+            );
+          }
+          if (group.label === 'CONTRIBUTIONS') {
+            return (
+              <>
+                {commitNodes.map((commit, commitIndex) => (
+                  <article
+                    id={`commit-${commit.name}`}
+                    class="pf-item"
+                    data-node={`commit-${commit.name}`}
+                    data-slot={`flutter:${commitIndex}`}
+                    data-label={commit.name}
+                    data-kind="minor"
+                  >
+                    <SectionLabel label={`CONTRIBUTIONS ${pad2(commitIndex + 1)}/${pad2(commitNodes.length)}`} />
+                    <h2 class="mt-4 text-2xl font-bold">
+                      <a
+                        href={commit.packageHref}
+                        target="_blank"
+                        rel="noopener"
+                        class="text-accent hover:text-accent-hover"
+                      >
+                        {commit.packageName}
+                      </a>
+                    </h2>
+                    <p class="mt-2 flex items-center gap-2">
                       <a
                         href={commit.href}
                         target="_blank"
                         rel="noopener"
-                        class="shrink-0 font-mono text-xs text-accent hover:text-accent-hover">
+                        class="shrink-0 font-mono text-xs text-accent hover:text-accent-hover"
+                      >
                         {commit.name}
                       </a>
                       <span class="dash-x w-6 shrink-0" aria-hidden="true"></span>
-                      <span class="min-w-0 text-sm">
-                        {commit.content.split('\n')[0]}
-                      </span>
-                    </span>
+                      {commit.content.split('\n')[0]}
+                    </p>
                     {commit.content.split('\n').slice(1).map((line) => (
                       <p class="mt-1 text-sm">{line}</p>
                     ))}
-                  </li>
-                ))
-              }
-            </ul>
-          </li>
-        ))
+                  </article>
+                ))}
+              </>
+            );
+          }
+          if (group.label === 'HISTORY') {
+            return (
+              <>
+                {history.map((item, historyIndex) => {
+                  const prevId = `history-${(historyIndex + history.length - 1) % history.length}`;
+                  const nextId = `history-${(historyIndex + 1) % history.length}`;
+                  return (
+                    <article
+                      id={`history-${historyIndex}`}
+                      class="pf-item"
+                      data-node={`history-${historyIndex}`}
+                      data-slot={`band:${historyIndex}`}
+                      data-label={item.title}
+                      data-kind="minor"
+                    >
+                      <SectionLabel label={`HISTORY ${pad2(historyIndex + 1)}/${pad2(history.length)}`} />
+                      <h2 class="mt-4 text-2xl font-bold">{item.title}</h2>
+                      <p class="mt-2 text-sm">{item.body}</p>
+                      {/* ←/→ walk the history ring (the band order), wrapping
+                          at both ends; NOW (band:9) sits between the ends on
+                          the sphere but keeps its own creative panel. */}
+                      <p class="mt-6 flex items-center justify-between gap-4 text-sm">
+                        <a
+                          href={`#${prevId}`}
+                          class="text-accent hover:text-accent-hover"
+                        >
+                          ← prev
+                        </a>
+                        <a
+                          href={`#${nextId}`}
+                          class="text-accent hover:text-accent-hover"
+                        >
+                          next →
+                        </a>
+                      </p>
+                    </article>
+                  );
+                })}
+                <article
+                  id="now"
+                  class="pf-item"
+                  data-node="now"
+                  data-slot="band:9"
+                  data-label="NOW"
+                  data-kind="minor"
+                >
+                  <SectionLabel label="NOW" />
+                  <h2 class="mt-4 text-2xl font-bold">NOW</h2>
+                  <div class="mt-4 flex flex-col gap-4 text-sm">
+                    <p>
+                      저는 현재{' '}
+                      <span class="font-medium text-accent">광운대학교 소프트웨어학부</span> 에서
+                      공부하고 있는 학생입니다.
+                    </p>
+                    <div>
+                      <p class="label-mono">PROJECTS</p>
+                      <ul class="mt-2 flex flex-col gap-2 text-sm">
+                        {activeProjects.map(({ project }) => (
+                          <li>
+                            <a
+                              href={`#project-${project.id}`}
+                              class="group inline-flex items-center gap-2 text-accent hover:text-accent-hover"
+                            >
+                              <span class="node" aria-hidden="true"></span>
+                              <span class="connector w-3" aria-hidden="true"></span>
+                              {project.data.name}
+                            </a>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                </article>
+              </>
+            );
+          }
+          // CONTACT
+          return (
+            <article
+              id="contact"
+              class="pf-item"
+              data-node="contact"
+              data-slot="bottom"
+              data-label="CONTACT"
+              data-kind="major"
+            >
+              <SectionLabel label="CONTACT" />
+              <h2 class="mt-4 text-2xl font-bold">CONTACT</h2>
+              <ul class="mt-6 flex flex-col gap-3 text-sm sm:flex-row sm:gap-5">
+                <li>
+                  <a
+                    href="https://github.com/wjlee611"
+                    target="_blank"
+                    rel="noopener"
+                    class="group inline-flex items-center gap-2 text-accent hover:text-accent-hover"
+                  >
+                    <span class="node" aria-hidden="true"></span>
+                    <span class="connector w-3" aria-hidden="true"></span>
+                    GitHub ↗
+                  </a>
+                </li>
+                <li>
+                  <a href="/blog" class="group inline-flex items-center gap-2 text-accent hover:text-accent-hover">
+                    <span class="node" aria-hidden="true"></span>
+                    <span class="connector w-3" aria-hidden="true"></span>
+                    Blog →
+                  </a>
+                </li>
+                <li>
+                  <a href="/rss.xml" class="group inline-flex items-center gap-2 text-accent hover:text-accent-hover">
+                    <span class="node" aria-hidden="true"></span>
+                    <span class="connector w-3" aria-hidden="true"></span>
+                    RSS
+                  </a>
+                </li>
+              </ul>
+            </article>
+          );
+        })
       }
-    </ul>
-  </section>
-
-  <Divider />
-
-  <!-- history (old page: "Record") -->
-  <section id="history" data-reveal class="py-12">
-    <SectionLabel as="h2" index={4} label="HISTORY" data-section-label="" />
-    <ul class="rail mt-6">
-      {
-        history.map((item, i) => (
-          <li class="rail-item group py-3">
-            {/* No link inside; the dot anchors to the date/title line. */}
-            <div class="rail-head flex flex-col gap-1 sm:flex-row sm:items-baseline sm:gap-4">
-              <span
-                class={`node${i === history.length - 1 ? ' is-on' : ''}`}
-                aria-hidden="true"></span>
-              <span class="connector" aria-hidden="true"></span>
-              <span class="shrink-0 font-mono text-xs text-muted sm:w-24">
-                {item.title}
-              </span>
-              <span class="text-sm">{item.body}</span>
-            </div>
-          </li>
-        ))
-      }
-    </ul>
-  </section>
-
-  <Divider />
-
-  <!-- stack (old page: "Stacks") -->
-  <section id="stack" data-reveal class="py-12">
-    <SectionLabel as="h2" index={5} label="STACK" data-section-label="" />
-    <div class="mt-6 flex flex-col gap-10">
-      {
-        stacks.map((tech) => (
-          <div>
-            <h3 class="font-medium">{tech.name}</h3>
-            <dl class="mt-3 grid gap-x-10 gap-y-2.5 sm:grid-cols-2">
-              {tech.metrics.map((metric) => (
-                <div class="flex items-center gap-3 text-sm">
-                  <dt class="w-36 shrink-0 text-muted">{metric.label}</dt>
-                  <dd class="flex min-w-0 flex-1 items-center gap-2">
-                    {metric.scale !== undefined ? (
-                      <>
-                        <span
-                          class="flex items-center gap-1"
-                          style="--node: 6px"
-                          aria-hidden="true">
-                          {Array.from({ length: 10 }, (_, i) => (
-                            <span
-                              class={
-                                i < Math.round(metric.value / 10)
-                                  ? 'node is-filled'
-                                  : 'node'
-                              }></span>
-                          ))}
-                        </span>
-                        <span class="shrink-0 font-mono text-xs">
-                          {metric.value} / {metric.scale}
-                        </span>
-                      </>
-                    ) : (
-                      <span class="font-mono text-xs tabular-nums">
-                        {metric.value}
-                      </span>
-                    )}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-        ))
-      }
-    </div>
-  </section>
-
-  <Divider />
-
-  <!-- contact (old "Contacts" section was an empty placeholder; the legacy
-       portfolio only links GitHub, so GitHub + the blog are shown) -->
-  <section id="contact" data-reveal class="py-12">
-    <SectionLabel as="h2" index={6} label="CONTACT" data-section-label="" />
-    <ul class="mt-6 flex gap-5 text-sm">
-      <li>
-        <a
-          href="https://github.com/wjlee611"
-          target="_blank"
-          rel="noopener"
-          class="group inline-flex items-center gap-2 text-accent hover:text-accent-hover">
-          <span class="node" aria-hidden="true"></span>
-          <span class="connector w-3" aria-hidden="true"></span>
-          GitHub ↗
-        </a>
-      </li>
-      <li>
-        <a
-          href="/blog"
-          class="group inline-flex items-center gap-2 text-accent hover:text-accent-hover">
-          <span class="node" aria-hidden="true"></span>
-          <span class="connector w-3" aria-hidden="true"></span>
-          Blog →
-        </a>
-      </li>
-    </ul>
-  </section>
+      </div>
+    </section>
+  </div>
 </BaseLayout>
 
 <script>
-  // Portfolio interactions: reveal-on-scroll and scene focus triggers. The
-  // page DOM is swapped on every navigation, so the setup runs on each
-  // `astro:page-load` and everything it created is torn down on
-  // `astro:before-swap` — nothing leaks or doubles.
+  // Portfolio page script (P2): the constellation page — index + stage +
+  // panel. Runs on `astro:page-load` only while `.pf` exists and cleans
+  // everything up on `astro:before-swap` (the DOM is swapped on every
+  // ClientRouter navigation).
+  //
+  // The scene (src/scripts/scene.ts) owns the canvas; this script only
+  // publishes the node set (scene:nodes), drives selection (scene:select),
+  // highlights (scene:highlight), the stage rect (scene:stage), the anchor
+  // point (scene:anchor) and the interactivity gate (scene:interactive),
+  // and reacts to scene:hover / scene:pick.
 
-  // --- Scene focus helpers --------------------------------------------------
-  // The background scene (src/scripts/scene.ts) listens for `scene:focus`
-  // and `scene:release` window events; passing `ms` holds the focus for that
-  // long and then releases it. Events are dispatched even under
-  // prefers-reduced-motion — the scene itself already handles reduced
-  // motion.
-  const focusScene = (key: string, ms?: number) => {
-    const detail = ms === undefined ? { key } : { key, ms };
-    window.dispatchEvent(new CustomEvent('scene:focus', { detail }));
-  };
-  const releaseScene = (key: string) => {
-    window.dispatchEvent(new CustomEvent('scene:release', { detail: { key } }));
-  };
+  import {
+    buildGeometry,
+    constellationSlots,
+  } from '../scripts/scene-geometry.ts';
+
+  /** One portfolio node: article + index link + resolved vertex. */
+  interface PfNode {
+    id: string;
+    vertex: number;
+    label: string;
+    kind: 'major' | 'minor';
+    article: HTMLElement;
+    link: HTMLAnchorElement | null;
+  }
+
+  /**
+   * Resolve a `data-slot` string to a vertex index. The same
+   * `constellationSlots()` the scene uses, so page and canvas agree.
+   */
+  function resolveSlot(
+    slot: string,
+    slots: ReturnType<typeof constellationSlots>,
+  ): number {
+    if (slot === 'top') return slots.top;
+    if (slot === 'bottom') return slots.bottom;
+    const colon = slot.indexOf(':');
+    if (colon === -1) throw new Error(`resolveSlot: unknown slot ${slot}`);
+    const ring = slot.slice(0, colon);
+    const k = Number(slot.slice(colon + 1));
+    switch (ring) {
+      case 'upper':
+        return slots.upper[k];
+      case 'lower':
+        return slots.lower[k];
+      case 'band':
+        return slots.band[k];
+      case 'flutter': {
+        // The first midpoints of the Flutter corner's incident edges that
+        // are not band edges — there are exactly 3 of them.
+        const band = new Set(slots.band);
+        const candidates = slots.incident[slots.lower[2]].filter((mid) => !band.has(mid));
+        const vertex = candidates[k];
+        if (vertex === undefined) throw new Error(`resolveSlot: no candidate for ${slot}`);
+        return vertex;
+      }
+      default:
+        throw new Error(`resolveSlot: unknown slot ${slot}`);
+    }
+  }
 
   /** Set by setup(); run on `astro:before-swap` to undo everything. */
   let teardown: (() => void) | null = null;
 
   const setup = () => {
-    const observers: IntersectionObserver[] = [];
-    const listeners: { el: Element; type: string; fn: EventListener }[] = [];
-    const supportsObserver = 'IntersectionObserver' in window;
+    const pf = document.querySelector<HTMLElement>('.pf');
+    if (!pf) return;
+    const stage = pf.querySelector<HTMLElement>('.pf-stage');
+    const panel = pf.querySelector<HTMLElement>('.pf-panel');
+    const anchor = pf.querySelector<HTMLElement>('.pf-anchor');
+    if (!stage || !panel || !anchor) return;
+    // The scroll container is the wrapper inside the panel, not the panel
+    // itself (the panel must stay unclipped so the anchor dot — centred on
+    // the M frame line, half of it outside the lane edge — shows in full;
+    // see global.css). Fall back to the panel if the wrapper is missing.
+    const scrollBox = panel.querySelector<HTMLElement>('.pf-scroll') ?? panel;
+    const indexEl = pf.querySelector<HTMLElement>('.pf-index');
+    // Layout mode and motion preference, read live at sync/select time:
+    // >= 80rem is the three-lane layout, below it the chip rail / flow.
+    const wide = window.matchMedia('(min-width: 80rem)');
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-    // Reveal sections on scroll: add `is-visible` once, then stop observing.
-    const reveals = document.querySelectorAll<HTMLElement>('[data-reveal]');
-    if (supportsObserver) {
-      const revealObserver = new IntersectionObserver(
-        (entries, obs) => {
-          for (const entry of entries) {
-            if (entry.isIntersecting) {
-              entry.target.classList.add('is-visible');
-              obs.unobserve(entry.target);
+    const articles = Array.from(pf.querySelectorAll<HTMLElement>('article.pf-item'));
+    const links = Array.from(
+      pf.querySelectorAll<HTMLAnchorElement>('.pf-index a[data-node]'),
+    );
+
+    // --- nodes: resolve every article's slot to a vertex --------------------
+    const slots = constellationSlots(buildGeometry());
+    const nodes: PfNode[] = [];
+    const byId = new Map<string, PfNode>();
+    const byVertex = new Map<number, PfNode>();
+    for (const article of articles) {
+      const id = article.id;
+      const vertex = resolveSlot(article.dataset.slot ?? '', slots);
+      const node: PfNode = {
+        id,
+        vertex,
+        label: article.dataset.label ?? id,
+        kind: article.dataset.kind === 'minor' ? 'minor' : 'major',
+        article,
+        link: links.find((link) => link.dataset.node === id) ?? null,
+      };
+      nodes.push(node);
+      byId.set(id, node);
+      byVertex.set(vertex, node);
+    }
+
+    // Publish the node set to the scene (its labels + hover/pick hit-testing
+    // are driven by this list): vertex/label/kind per article, straight from
+    // the data-label / data-kind attributes resolved above.
+    window.dispatchEvent(
+      new CustomEvent('scene:nodes', {
+        detail: {
+          nodes: nodes.map((n) => ({ vertex: n.vertex, label: n.label, kind: n.kind })),
+        },
+      }),
+    );
+
+    // --- bookkeeping: everything registered here is removed on teardown ------
+    const listeners: { el: EventTarget; type: string; fn: EventListener }[] = [];
+    const on = (
+      el: EventTarget,
+      type: string,
+      fn: EventListener,
+      options?: AddEventListenerOptions,
+    ) => {
+      el.addEventListener(type, fn, options);
+      listeners.push({ el, type, fn });
+    };
+    let rafId = 0;
+    let rafPending = false;
+
+    // --- stage + anchor sync (rAF-throttled) ----------------------------------
+    const syncStageAnchor = () => {
+      if (rafPending) return;
+      rafPending = true;
+      rafId = requestAnimationFrame(() => {
+        rafPending = false;
+        const stageRect = stage.getBoundingClientRect();
+        window.dispatchEvent(
+          new CustomEvent('scene:stage', {
+            detail: {
+              left: stageRect.left,
+              top: stageRect.top,
+              width: stageRect.width,
+              height: stageRect.height,
+            },
+          }),
+        );
+        // The anchor point the selection line ends at. It follows the
+        // ACTIVE article's SectionLabel dot: at >= 80rem the .pf-anchor dot
+        // is glued to that dot's centre height and sits on the M frame line
+        // (x = panel left edge - 0.5px, the line's centre); below 80rem
+        // .pf-anchor is hidden and the point is the SectionLabel dot itself.
+        // Null when the panel is hidden, or when the label dot is outside
+        // the panel's visible area (>= 80rem) / the viewport (< 80rem).
+        let point: { x: number; y: number } | null = null;
+        if (panel.offsetParent !== null) {
+          const active = nodes.find((n) =>
+            n.article.classList.contains('is-active'),
+          );
+          // Every article starts with its SectionLabel row; the dot is the
+          // small circle at its start (the only .node in that row).
+          const dot = active?.article.firstElementChild?.querySelector<HTMLElement>('.node');
+          if (dot) {
+            const dotRect = dot.getBoundingClientRect();
+            const dotCy = dotRect.top + dotRect.height / 2;
+            if (wide.matches) {
+              const panelRect = panel.getBoundingClientRect();
+              const viewRect = scrollBox.getBoundingClientRect();
+              const onLabel = dotCy >= viewRect.top && dotCy <= viewRect.bottom;
+              anchor.style.display = onLabel ? '' : 'none';
+              if (onLabel) {
+                // Inline top relative to .pf-panel. The panel itself does
+                // not scroll (the .pf-scroll wrapper does), so the dot's
+                // live rect already carries the scroll offset — no scrollTop
+                // correction needed here.
+                anchor.style.top = `${dotCy - panelRect.top - anchor.offsetHeight / 2}px`;
+                point = { x: panelRect.left - 0.5, y: dotCy };
+              }
+            } else {
+              point =
+                dotRect.bottom >= 0 && dotRect.top <= window.innerHeight
+                  ? { x: dotRect.left + dotRect.width / 2, y: dotCy }
+                  : null;
             }
           }
-        },
-        { threshold: 0.1 },
-      );
-      reveals.forEach((el) => revealObserver.observe(el));
-      observers.push(revealObserver);
-    } else {
-      reveals.forEach((el) => el.classList.add('is-visible'));
-    }
-
-    // Intro: focused while at least 35% of it is visible.
-    const intro = document.getElementById('intro');
-    if (intro && supportsObserver) {
-      const introObserver = new IntersectionObserver(
-        (entries) => {
-          for (const entry of entries) {
-            if (entry.isIntersecting) focusScene('intro');
-            else releaseScene('intro');
-          }
-        },
-        { threshold: 0.35 },
-      );
-      introObserver.observe(intro);
-      observers.push(introObserver);
-    }
-
-    // Section transitions: a 1.2 s focus pulse whenever a section label other
-    // than the intro one enters the band between 35% and 45% of the viewport.
-    // Labels are detected through `dataset` rather than an attribute selector
-    // so the literal attribute name never lands in the bundled script.
-    const labels = Array.from(document.querySelectorAll<HTMLElement>('main *')).filter(
-      (el) => el.dataset.sectionLabel !== undefined,
-    );
-    if (supportsObserver) {
-      const sectionObserver = new IntersectionObserver(
-        (entries) => {
-          for (const entry of entries) {
-            if (!entry.isIntersecting) continue;
-            if (entry.target.closest('#intro')) continue;
-            focusScene('section', 1200);
-          }
-        },
-        { rootMargin: '-35% 0px -55% 0px' },
-      );
-      labels.forEach((el) => {
-        if (!el.closest('#intro')) sectionObserver.observe(el);
+        }
+        window.dispatchEvent(new CustomEvent('scene:anchor', { detail: point }));
       });
-      observers.push(sectionObserver);
+    };
+
+    // --- document scroll memory ----------------------------------------------
+    // A same-page hash change makes the browser jump to the article id (at
+    // >= 80rem the header would cover the index lane). The jump cannot be
+    // prevented, so the document scroll position is remembered continuously
+    // — a passive, rAF-throttled scroll listener — and the hashchange
+    // handler restores it.
+    const lastScroll = { x: window.scrollX, y: window.scrollY };
+    let scrollRafId = 0;
+    let scrollRafPending = false;
+    on(
+      window,
+      'scroll',
+      () => {
+        if (scrollRafPending) return;
+        scrollRafPending = true;
+        scrollRafId = requestAnimationFrame(() => {
+          scrollRafPending = false;
+          lastScroll.x = window.scrollX;
+          lastScroll.y = window.scrollY;
+        });
+      },
+      { passive: true },
+    );
+
+    // --- chip rail centring ------------------------------------------------------
+    // Keeps the selected chip centred in the horizontal chip rail (< 80rem
+    // wide). Runs on selection change (smooth, unless reduced motion), on
+    // initial load, and when the layout switches into chip mode (the latter
+    // two with 'auto'). Manual scrollTo on the rail only — scrollIntoView
+    // would scroll the page as well. Rect deltas rather than offsetLeft:
+    // the chip's offsetParent is <main>, not the rail.
+    const centerChip = (behavior: ScrollBehavior) => {
+      if (wide.matches || !indexEl) return;
+      const active = nodes.find((n) => n.article.classList.contains('is-active'));
+      const link = active?.link;
+      if (!link) return;
+      const railRect = indexEl.getBoundingClientRect();
+      const chipRect = link.getBoundingClientRect();
+      const target =
+        indexEl.scrollLeft +
+        (chipRect.left - railRect.left) -
+        indexEl.clientWidth / 2 +
+        chipRect.width / 2;
+      indexEl.scrollTo({ left: Math.max(0, target), behavior });
+    };
+    // Crossing INTO chip mode (e.g. a narrow window resize): centre once.
+    on(wide, 'change', () => {
+      if (!wide.matches) centerChip('auto');
+    });
+
+    // --- selection -------------------------------------------------------------
+    const select = (
+      id: string,
+      opts: { focus?: boolean; push?: boolean } = {},
+    ) => {
+      const node = byId.get(id);
+      if (!node) return;
+      for (const other of nodes) {
+        other.article.classList.toggle('is-active', other === node);
+      }
+      for (const link of links) {
+        if (link.dataset.node === id) link.setAttribute('aria-current', 'true');
+        else link.removeAttribute('aria-current');
+      }
+      // Below 80rem the index is a horizontal chip rail: keep the
+      // selected chip centred in it.
+      centerChip(reducedMotion.matches ? 'auto' : 'smooth');
+      scrollBox.scrollTop = 0;
+      if (opts.push) history.replaceState(null, '', `#${id}`);
+      window.dispatchEvent(
+        new CustomEvent('scene:select', {
+          detail: { vertex: node.vertex, focus: opts.focus !== false },
+        }),
+      );
+      syncStageAnchor();
+    };
+
+    // Initial selection: the hash if it names a node, else `me`.
+    const hashId = location.hash.slice(1);
+    select(byId.has(hashId) ? hashId : 'me', { push: false });
+    // Initial load in chip mode: centre the active chip ('auto' — the page
+    // just loaded). At >= 80rem a hash makes the browser jump to the
+    // article id; the stage IS the page there, so undo the scroll. Below
+    // 80rem the article sits below the stage and the native jump on load
+    // is useful — keep it (a hashchange mid-session still restores).
+    if (!wide.matches) centerChip('auto');
+    if (wide.matches && location.hash !== '') window.scrollTo(0, 0);
+
+    // --- index interactions ------------------------------------------------------
+    for (const link of links) {
+      const id = link.dataset.node ?? '';
+      on(link, 'click', (event) => {
+        event.preventDefault();
+        select(id, { push: true });
+      });
+      const highlight = () => {
+        const node = byId.get(id);
+        if (node) {
+          window.dispatchEvent(
+            new CustomEvent('scene:highlight', { detail: { vertices: [node.vertex] } }),
+          );
+        }
+      };
+      const clearHighlight = () => {
+        window.dispatchEvent(
+          new CustomEvent('scene:highlight', { detail: { vertices: [] } }),
+        );
+      };
+      on(link, 'mouseenter', highlight);
+      on(link, 'focus', highlight);
+      on(link, 'mouseleave', clearHighlight);
+      on(link, 'blur', clearHighlight);
     }
 
-    // Projects: hovering a project focuses the scene on it; leaving releases.
-    const projectAttr = 'data-project';
-    document.querySelectorAll<HTMLElement>(`[${projectAttr}]`).forEach((item) => {
-      const slug = item.getAttribute(projectAttr);
-      if (!slug) return;
-      const enter: EventListener = () => focusScene(`project:${slug}`);
-      const leave: EventListener = () => releaseScene(`project:${slug}`);
-      item.addEventListener('pointerenter', enter);
-      item.addEventListener('pointerleave', leave);
-      listeners.push(
-        { el: item, type: 'pointerenter', fn: enter },
-        { el: item, type: 'pointerleave', fn: leave },
+    // Group labels: hover highlights every vertex of the group.
+    for (const label of pf.querySelectorAll<HTMLElement>('.pf-index p.label-mono')) {
+      const rail = label.nextElementSibling; // the <ul class="rail"> of the group
+      on(label, 'mouseenter', () => {
+        if (!rail) return;
+        const vertices = Array.from(
+          rail.querySelectorAll<HTMLAnchorElement>('a[data-node]'),
+        )
+          .map((link) => byId.get(link.dataset.node ?? '')?.vertex)
+          .filter((vertex): vertex is number => typeof vertex === 'number');
+        window.dispatchEvent(
+          new CustomEvent('scene:highlight', { detail: { vertices } }),
+        );
+      });
+      on(label, 'mouseleave', () => {
+        window.dispatchEvent(
+          new CustomEvent('scene:highlight', { detail: { vertices: [] } }),
+        );
+      });
+    }
+
+    // --- scene events out to the page ------------------------------------------
+    const onSceneHover = (event: Event) => {
+      const vertex = (event as CustomEvent<{ vertex?: number | null }>).detail?.vertex ?? null;
+      for (const node of nodes) {
+        node.link?.classList.toggle('is-hover', vertex !== null && node.vertex === vertex);
+      }
+    };
+    const onScenePick = (event: Event) => {
+      const vertex = (event as CustomEvent<{ vertex?: number | null }>).detail?.vertex;
+      if (typeof vertex !== 'number') return;
+      const node = byVertex.get(vertex);
+      if (node) select(node.id, { push: true });
+    };
+    on(window, 'scene:hover', onSceneHover);
+    on(window, 'scene:pick', onScenePick);
+
+    // --- keyboard ------------------------------------------------------------------
+    const onKeydown = (event: KeyboardEvent) => {
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const current = nodes.findIndex((node) =>
+        node.article.classList.contains('is-active'),
       );
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        select('me', { push: true });
+        return;
+      }
+      let next = -1;
+      if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+        next = (current + 1) % nodes.length;
+      } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+        next = (current - 1 + nodes.length) % nodes.length;
+      } else {
+        return;
+      }
+      event.preventDefault();
+      select(nodes[next].id, { push: true });
+    };
+    on(window, 'keydown', onKeydown);
+
+    // --- same-page hash changes -------------------------------------------------
+    // URL-bar edits and back/forward between hashes: select the node the
+    // new hash names, if it is one of ours. select() skips its replaceState
+    // here (push defaults to false), so the two cannot feed each other.
+    // The browser also jumps to the article id — restore the remembered
+    // document scroll (at >= 80rem the header would cover the index lane)
+    // and put the panel's scroll container back at its top.
+    on(window, 'hashchange', () => {
+      const id = location.hash.slice(1);
+      if (!byId.has(id)) return;
+      select(id);
+      window.scrollTo(lastScroll.x, lastScroll.y);
+      scrollBox.scrollTop = 0;
     });
 
-    // Project details: an open disclosure holds a focus, closing releases it.
-    document.querySelectorAll<HTMLElement>('details').forEach((details) => {
-      const slug = details
-        .closest<HTMLElement>(`[${projectAttr}]`)
-        ?.getAttribute(projectAttr);
-      if (!slug) return;
-      const toggle: EventListener = () => {
-        if (details.open) focusScene(`details:${slug}`);
-        else releaseScene(`details:${slug}`);
-      };
-      details.addEventListener('toggle', toggle);
-      listeners.push({ el: details, type: 'toggle', fn: toggle });
+    // --- in-article links to other nodes --------------------------------------------
+    // Links inside the panel that point at `#<node-id>` (NOW → projects,
+    // history prev/next, Flutter → commits) select instead of jumping.
+    on(panel, 'click', (event) => {
+      const target = event.target as HTMLElement | null;
+      const link = target?.closest?.('a');
+      if (!link) return;
+      const href = link.getAttribute('href');
+      if (!href || !href.startsWith('#')) return;
+      const id = href.slice(1);
+      if (!byId.has(id)) return;
+      event.preventDefault();
+      select(id, { push: true });
     });
+
+    // --- interactivity gate ----------------------------------------------------------
+    // The canvas takes pointer events only on fine-pointer viewports ≥ 40rem;
+    // smaller/touch screens keep normal scrolling.
+    const finePointer = window.matchMedia('(min-width: 40rem) and (pointer: fine)');
+    const updateInteractive = () => {
+      window.dispatchEvent(
+        new CustomEvent('scene:interactive', { detail: { on: finePointer.matches } }),
+      );
+    };
+    updateInteractive();
+    on(finePointer, 'change', updateInteractive);
+
+    // --- resize / scroll sync ---------------------------------------------------------
+    on(window, 'resize', syncStageAnchor);
+    on(window, 'scroll', syncStageAnchor);
+    on(scrollBox, 'scroll', syncStageAnchor);
+    syncStageAnchor();
 
     teardown = () => {
-      for (const observer of observers) observer.disconnect();
+      // Clear the scene's node set before the DOM swaps out: the persisted
+      // scene module outlives the page, so without this it would keep
+      // drawing (and hit-testing) the labels of nodes whose articles are
+      // gone. (scene.ts also re-syncs on `astro:after-swap` for non-
+      // portfolio pages; this makes the emptying explicit and immediate.)
+      window.dispatchEvent(
+        new CustomEvent('scene:nodes', { detail: { nodes: [] } }),
+      );
       for (const { el, type, fn } of listeners) el.removeEventListener(type, fn);
-      // The scene canvas persists across pages: drop any focus this page
-      // still holds so the next page starts from a clean state.
-      window.dispatchEvent(new CustomEvent('scene:reset'));
+      if (rafPending) cancelAnimationFrame(rafId);
+      if (scrollRafPending) cancelAnimationFrame(scrollRafId);
     };
   };
 
