@@ -754,7 +754,7 @@ details .toc-rail a {
 
 /* ---------------------------------------------------------------------------
  * Portfolio home (P5b): the raised sphere, the index drum, the borderless
- * water/fog dock and the full-screen detail sheet. The persisted canvas
+ * water dock and the full-screen detail sheet. The persisted canvas
  * (scene.ts) draws the sphere with its centre ABOVE the top edge of main —
  * it overflows further upwards (behind/under the header) — and mirrors it in
  * the water below the horizon (`scene:stage { cx, cy, R, horizon, ceiling,
@@ -762,7 +762,7 @@ details .toc-rail a {
  * (the sphere's geometry source, the area above the dock), the INDEX (a
  * vertical scroll-snap "drum" rail, bent away from its vertical centre by
  * the page script on every scroll frame) and the DOCK (one borderless
- * summary card per node, glued to the bottom of main on a fog gradient,
+ * summary card per node, glued to the bottom of main above the water reflection,
  * with a fading water line on the dock's top edge — the SectionLabel dot is
  * the anchor of the scene's accent line) plus the SHEET (the full detail of
  * the selected node — a full-screen overlay that slides up). The same
@@ -1029,7 +1029,7 @@ html[data-scene-base='portfolio'].js .pf-index-list::before {
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: var(--bg);
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
   mask-image: linear-gradient(
       to right,
       transparent,
@@ -1203,8 +1203,8 @@ html[data-scene-base='portfolio'].js .pf-index-link.is-centred::after {
  * page script sizes the sphere against that box, never against the active
  * card's height). With JS only the active card shows; flex-end
  * justification keeps it glued to the bottom edge. The cards carry NO
- * border and NO background — their text sits directly on the fog, which
- * starts 4rem above the dock's top edge; the water line (a fading layout
+ * border and NO background — their text sits directly on the water
+ * reflection; the water line (a fading layout
  * dash) sits exactly on that edge — the scene's horizon and the water
  * reflection align with it. */
 html[data-scene-base='portfolio'].js .pf-dock {
@@ -1222,7 +1222,7 @@ html[data-scene-base='portfolio'].js .pf-dock {
   /* Narrow screens: inset the dock by the column padding on both sides so
    * the card does not touch the viewport edges (matching the rail). At
    * >= 80rem the dock spans the whole content column (main IS it). The
-   * water line / fog stay full viewport width (centred trick below). */
+   * water line stays full viewport width (centred trick below). */
   html[data-scene-base='portfolio'].js .pf-dock {
     left: var(--panel-pad);
     right: var(--panel-pad);
@@ -1250,75 +1250,6 @@ html[data-scene-base='portfolio'].js .pf-waterline {
     transparent
   );
   pointer-events: none;
-}
-
-/* The fog: behind the dock content, full viewport width, from 4rem ABOVE
- * the water line to the bottom of main — the cards' text rests on it. Two
- * soft mist blobs drift slowly left/right over it (no animation under
- * reduced motion). `overflow: clip` keeps the drifting blobs (60vw wide,
- * offset ±8vw, translated ±6vw — they reach well past the fog's edges)
- * INSIDE the fog's 100vw box: nothing inside .pf-fog can then extend
- * beyond the box, so the drift can never widen the document horizontally
- * (the drifting blobs made the page scroll sideways despite body's
- * overflow-x: clip — clipping at the blobs' containing block, .pf-fog
- * itself, is what contains them). */
-html[data-scene-base='portfolio'].js .pf-fog {
-  position: absolute;
-  top: -4rem;
-  bottom: 0;
-  left: calc(50% - 50vw);
-  width: 100vw;
-  overflow: clip;
-  pointer-events: none;
-  background: linear-gradient(
-    to bottom,
-    transparent 0,
-    color-mix(in srgb, var(--bg) 55%, transparent) 4rem,
-    color-mix(in srgb, var(--bg) 82%, transparent) 55%,
-    var(--bg) 100%
-  );
-}
-
-html[data-scene-base='portfolio'].js .pf-fog::before,
-html[data-scene-base='portfolio'].js .pf-fog::after {
-  content: '';
-  position: absolute;
-  width: 60vw;
-  height: 10rem;
-  background: radial-gradient(
-    closest-side,
-    color-mix(in srgb, var(--fg) 6%, transparent),
-    transparent
-  );
-  filter: blur(24px);
-}
-
-html[data-scene-base='portfolio'].js .pf-fog::before {
-  left: -8vw;
-  bottom: 1rem;
-  animation: pf-mist 38s ease-in-out infinite alternate;
-}
-
-html[data-scene-base='portfolio'].js .pf-fog::after {
-  right: -8vw;
-  bottom: 4rem;
-  animation: pf-mist 52s ease-in-out infinite alternate-reverse;
-}
-
-@keyframes pf-mist {
-  from {
-    transform: translateX(-6vw);
-  }
-  to {
-    transform: translateX(6vw);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  html[data-scene-base='portfolio'].js .pf-fog::before,
-  html[data-scene-base='portfolio'].js .pf-fog::after {
-    animation: none;
-  }
 }
 
 /* The card: borderless, glued to the bottom — the bottom padding absorbs
@@ -1353,7 +1284,7 @@ html[data-scene-base='portfolio'].js .pf-card.is-active .pf-label-row .node {
 
 /* The accent connector: the scene's anchor line ends ON the water line
  * (the page script sends { x: dot centre x, y: water line y + 0.5 }),
- * because the fog and the dock's text cover the canvas below it — a line
+ * because the dock's text covers the canvas below it — a line
  * ending at the dot itself would disappear behind them. This 1px accent
  * line runs from the water line down to the dot's top, joining the two.
  * Its position comes from the page script (--connector-x: dot centre x,

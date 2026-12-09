@@ -299,8 +299,7 @@ const groupLabel = (groupIndex: number): string =>
 
     <!-- Dock: one summary card per node, glued to the bottom edge of main
          (height --pf-dock-h) — borderless: the cards' text sits directly on
-         the fog. The fog (a full-viewport-width gradient with two drifting
-         mist blobs) starts 4rem ABOVE the dock's top edge; the water line
+         the sphere's water reflection; the water line
          (a fading layout dash) sits exactly on that edge — the scene's
          horizon (and the water reflection) align with it. With JS only the
          selected card shows; its SectionLabel dot is the anchor of the
@@ -308,7 +307,6 @@ const groupLabel = (groupIndex: number): string =>
          the dot; a 1px accent connector runs down to the dot). Without JS
          the dock is hidden entirely. -->
     <section class="pf-dock" aria-live="polite">
-      <div class="pf-fog" aria-hidden="true"></div>
       <span class="pf-waterline" aria-hidden="true"></span>
       {
         groups.map((group) =>
@@ -861,10 +859,10 @@ const groupLabel = (groupIndex: number): string =>
 <script>
   // Portfolio page script (P5b): the raised-sphere page — the sphere's
   // centre sits ABOVE main's top edge (it overflows further upwards, behind
-  // the header) and its mirror image ripples in the water below the fog;
+  // the header) and its mirror image ripples in the water below the dock's top edge;
   // around it sit the index drum (a scroll-snap rail the page script bends
   // like a drum on every scroll frame), a borderless dock of summary cards
-  // glued to the bottom (water line + fog) and a full-screen detail sheet.
+  // glued to the bottom (water line) and a full-screen detail sheet.
   // Runs on `astro:page-load` only while `.pf` exists and cleans everything
   // up on `astro:before-swap` (the DOM is swapped on every ClientRouter
   // navigation).
@@ -1086,7 +1084,7 @@ const groupLabel = (groupIndex: number): string =>
     // Re-publishes the stage and recomputes the anchor on resize, on scroll
     // and after select. The anchor point the selection line ends at is the
     // WATER LINE (the dock's top edge) directly above the label dot: the
-    // fog and the dock's text cover the canvas below it, so a line ending
+    // the dock's text covers the canvas below it, so a line ending
     // at the dot itself would disappear behind them. A 1px accent connector
     // drawn from the water line down to the dot (CSS ::before on the active
     // card, positioned by the --connector-x/--connector-top/--connector-h

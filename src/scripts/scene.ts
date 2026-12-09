@@ -194,8 +194,8 @@ const REFLECT_STRIP = 3;
 /** Below this many px, no reflection (the water is too thin). */
 const REFLECT_MIN_BELOW = 8;
 /** Reflection alpha: dark theme slightly brighter than light. */
-const REFLECT_ALPHA_DARK = 0.22;
-const REFLECT_ALPHA_LIGHT = 0.16;
+const REFLECT_ALPHA_DARK = 0.38;
+const REFLECT_ALPHA_LIGHT = 0.28;
 /** Ripple phase per px of depth, rad. */
 const REFLECT_RIPPLE_FREQ = 0.09;
 /** Ripple phase per ms of clock, rad. */
@@ -204,10 +204,10 @@ const REFLECT_RIPPLE_TIME = 0.0016;
 const REFLECT_RIPPLE_BASE = 1;
 /** Extra ripple shift per px of depth, px. */
 const REFLECT_RIPPLE_GROWTH = 0.035;
-/** Depth fade end, px (capped). */
-const REFLECT_FADE_MAX = 220;
+/** Depth fade end, px (uncapped: the fade spans the whole water). */
+const REFLECT_FADE_MAX = Infinity;
 /** Depth fade end as a fraction of the space below the horizon. */
-const REFLECT_FADE_RATIO = 0.8;
+const REFLECT_FADE_RATIO = 1;
 const TAU = Math.PI * 2;
 // The old time-based rotation rates, kept ONLY for the one-time initial
 // orientation conversion (`initialQuaternion()`): the running rotation is
