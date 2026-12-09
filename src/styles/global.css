@@ -753,21 +753,23 @@ details .toc-rail a {
 }
 
 /* ---------------------------------------------------------------------------
- * Portfolio home (P4): the hanging sphere, the index rail, the summary dock
- * and the full-screen detail sheet. The persisted canvas (scene.ts) draws
- * the sphere with its centre ON the top edge of main — the upper half
- * overflows above the page area (behind/under the header), the lower half
- * is what shows (`scene:stage { cx, cy, R, horizon, ceiling, front }`);
- * the page supplies three parts around it: the STAGE (the sphere's geometry
- * source, the area above the dock), the INDEX (a vertical quick-access
- * rail, centred in the area above the dock) and the DOCK (one summary card
- * per node, glued to the bottom of main — its SectionLabel dot is the
- * anchor of the scene's accent line) plus the SHEET (the full detail of
+ * Portfolio home (P5b): the raised sphere, the index drum, the borderless
+ * water/fog dock and the full-screen detail sheet. The persisted canvas
+ * (scene.ts) draws the sphere with its centre ABOVE the top edge of main —
+ * it overflows further upwards (behind/under the header) — and mirrors it in
+ * the water below the horizon (`scene:stage { cx, cy, R, horizon, ceiling,
+ * front, reflection }`); the page supplies three parts around it: the STAGE
+ * (the sphere's geometry source, the area above the dock), the INDEX (a
+ * vertical scroll-snap "drum" rail, bent away from its vertical centre by
+ * the page script on every scroll frame) and the DOCK (one borderless
+ * summary card per node, glued to the bottom of main on a fog gradient,
+ * with a fading water line on the dock's top edge — the SectionLabel dot is
+ * the anchor of the scene's accent line) plus the SHEET (the full detail of
  * the selected node — a full-screen overlay that slides up). The same
  * structure at every width; without JS the page falls back to normal flow:
- * the index as a plain list, no cards, every detail article stacked. Scoped
- * to `html[data-scene-base='portfolio']`; everything that hides / positions
- * / fixes is additionally under `.js`.
+ * the index as a plain grouped list, no cards, every detail article stacked.
+ * Scoped to `html[data-scene-base='portfolio']`; everything that hides /
+ * positions / fixes is additionally under `.js`.
  * ------------------------------------------------------------------------- */
 
 /* The sphere shows through: main carries no background of its own, and
@@ -778,7 +780,7 @@ details .toc-rail a {
  * dock's box) at every stage publish, so the sphere's size follows the
  * dock without a second source of truth. */
 html[data-scene-base='portfolio'] main {
-  --pf-dock-h: clamp(11rem, 28vh, 14.5rem);
+  --pf-dock-h: clamp(15rem, 40vh, 22rem);
   background: transparent;
   pointer-events: none;
 }
@@ -819,6 +821,13 @@ html[data-scene-base='portfolio'] .pf-dock {
   display: none;
 }
 
+/* The drum's chrome (point ruler + vertical group label) only exists with
+ * JS; without JS the rail is the plain grouped list. */
+html[data-scene-base='portfolio']:not(.js) .pf-index-ruler,
+html[data-scene-base='portfolio']:not(.js) .pf-index-label {
+  display: none;
+}
+
 html[data-scene-base='portfolio'] .pf-sheet-bar {
   display: none;
 }
@@ -845,8 +854,9 @@ html[data-scene-base='portfolio'] .pf-detail .prose {
   font-size: 0.9375rem;
 }
 
-/* Index entries: one row each — a node dot + the title, a single line
- * with ellipsis. (Content styling; identical with and without JS.) */
+/* Index entries: one row each — the global running number + the title, a
+ * single line with ellipsis. (Content styling; identical with and without
+ * JS — with JS the drum rules below add the scroll-snap picker look.) */
 html[data-scene-base='portfolio'] .pf-index-link {
   display: flex;
   align-items: center;
@@ -855,7 +865,13 @@ html[data-scene-base='portfolio'] .pf-index-link {
   color: var(--muted);
 }
 
-html[data-scene-base='portfolio'] .pf-index-link > span:last-child {
+/* The number: mono, small — label-mono's 11px (0.6875rem) + never shrink. */
+html[data-scene-base='portfolio'] .pf-index-num {
+  flex: none;
+}
+
+html[data-scene-base='portfolio'] .pf-index-title {
+  font-size: 0.9375rem;
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
@@ -870,11 +886,6 @@ html[data-scene-base='portfolio'] .pf-index-link.is-hover {
 html[data-scene-base='portfolio'] .pf-index-link[aria-current='true'] {
   color: var(--fg);
   font-weight: 600;
-}
-
-html[data-scene-base='portfolio'] .pf-index-link[aria-current='true'] > .node {
-  background: var(--accent);
-  border-color: var(--accent);
 }
 
 /* --- with JS: the hanging-sphere layout ------------------------------------
@@ -900,10 +911,10 @@ html[data-scene-base='portfolio'].js main {
   z-index: auto;
 }
 
-/* The stage: the whole area above the dock — the sphere's centre sits on
- * main's TOP edge (cy = m.top, published by the page script), so the upper
- * half overflows above this block (behind the header / off-screen) and the
- * lower half fills it down to the dock. */
+/* The stage: the whole area above the dock — the sphere's centre sits
+ * ABOVE main's top edge (published by the page script), so the sphere
+ * overflows further upwards (behind the header / off-screen) and its lower
+ * part fills this block down to the water line (24 px above the dock). */
 html[data-scene-base='portfolio'].js .pf-stage {
   display: block;
   position: absolute;
@@ -913,26 +924,43 @@ html[data-scene-base='portfolio'].js .pf-stage {
   bottom: var(--pf-dock-h);
 }
 
-/* The index: a vertical quick-access rail of fixed height, scrolled by the
- * page script to keep the selection centred. Vertically centred in the
- * area above the dock at every width (100% resolves against main — the
- * rail is absolutely positioned against it, --pf-dock-h is main's token). */
+/* The index: the vertical "drum" picker — a scroll-snap rail of fixed
+ * height, bent like a drum by the page script on every scroll frame (the
+ * links carry --pf-x/--pf-s/--pf-o; the item at the vertical centre is the
+ * selected one once the scroll settles). Vertically centred in the area
+ * above the dock at every width (100% resolves against main — the rail is
+ * absolutely positioned against it, --pf-dock-h is main's token).
+ *
+ * The height NEVER exceeds the space between main's top edge (the header
+ * line) and the water line: min(100% of main − --pf-dock-h − 3rem, 30rem),
+ * so the centred rail keeps at least 1.5rem of clear above (header side)
+ * and below (dock side) at every viewport. main's height is exactly
+ * calc(100dvh - 3.5rem), hence the dvh form of "100% of main" — a literal
+ * percentage would break the scroll container's padding-block (percentage
+ * padding resolves against the containing block's INLINE size, i.e. the
+ * rail's width, not its height). */
 html[data-scene-base='portfolio'].js .pf-index {
   position: absolute;
-  --pf-index-h: min(38vh, 20rem);
+  --pf-index-h: min(calc(100dvh - 3.5rem - var(--pf-dock-h) - 3rem), 30rem);
   height: var(--pf-index-h);
   top: calc((100% - var(--pf-dock-h)) / 2 - var(--pf-index-h) / 2);
 }
 
 @media (width < 80rem) {
   /* The rail sits over the sphere's left side — inset by the column
-   * padding, shifted left by the list's 0.75rem left padding so the item
-   * text lands exactly where it did before the wrapper, and widened by
-   * 2rem so the background's fades have room and the scroll container
-   * does not clip them. */
+   * padding, shifted 0.75rem toward the viewport edge (the P4-era hang).
+   * Width: the clamp(10rem, 46vw, 15rem) column keeps the centred title
+   * readable on phones (with the smaller centred type below 40rem) and
+   * gives the background's fades room. Unlike the >= 80rem branch, the
+   * rail is NOT shifted further left for the ruler/label columns: its
+   * left edge is already 0.75rem inside the column padding, and a 1.5rem
+   * shift would hang those two columns off the viewport's left edge at
+   * narrow widths — the item text lands 1.5rem right of its pre-follow-up
+   * x instead (the columns stay fully visible, which is the point of the
+   * three-column layout). */
   html[data-scene-base='portfolio'].js .pf-index {
     left: calc(var(--panel-pad) - 0.75rem);
-    width: calc(clamp(6.5rem, 30vw, 10rem) + 2rem);
+    width: clamp(10rem, 46vw, 15rem);
   }
 }
 
@@ -940,8 +968,17 @@ html[data-scene-base='portfolio'].js .pf-index-scroll {
   position: relative;
   height: 100%;
   overflow-y: auto;
+  /* The drum bends the links LEFT by up to 2.75rem — the items column's
+   * 1.5rem left margin + 2.75rem left padding put even a fully bent link
+   * at the column's left edge, inside the scroll box, so the horizontal
+   * axis never scrolls (and stays unscrollable programmatically the
+   * moment the geometry changes). */
+  overflow-x: hidden;
   overscroll-behavior: contain;
   scrollbar-width: none;
+  /* Scroll-snap picker: each link snaps to the vertical centre; the page
+   * script settles the selection there. */
+  scroll-snap-type: y mandatory;
   mask-image: linear-gradient(
     transparent,
     #000 2rem,
@@ -958,24 +995,33 @@ html[data-scene-base='portfolio'].js .pf-index-scroll {
    * the first and last entries can reach the vertical centre. The spacers
    * stay background-free: the readability background moved to
    * .pf-index-list (below), which only covers the items themselves. */
-  padding-block: calc(var(--pf-index-h) / 2 - 0.875rem);
+  padding-block: calc(var(--pf-index-h) / 2 - 1.125rem);
 }
 
 html[data-scene-base='portfolio'].js .pf-index-scroll::-webkit-scrollbar {
   display: none;
 }
 
-/* The list wrapper carries the readability background (moved off the
- * scroll container, so the empty padding-block spacers at the very top /
- * bottom of the scroll range have NO background — only the part where the
- * items are). `isolation: isolate` keeps the z-index: -1 ::before behind
- * the list's content but inside the list's own stacking context. The
- * background fades out on all four sides: two composited masks (horizontal
- * + vertical), each fade landing exactly on the wrapper's padding. */
+/* The list wrapper is the rail's ITEMS column — the third of three
+ * columns: point ruler (~0.5rem, far left) | vertical group label (~1rem)
+ * | items (from 1.5rem on). The 1.5rem left margin clears the two chrome
+ * columns; the wrapper's own 2.75rem left padding is the drum's bend room
+ * (the page script shifts the links left by up to that much) — a fully
+ * bent link lands exactly on the column's left edge, right of the group
+ * label, and the scroll container (overflow-x: hidden) never has to clip.
+ * The wrapper carries the readability background (moved off the scroll
+ * container, so the empty padding-block spacers at the very top / bottom
+ * of the scroll range have NO background — only the part where the items
+ * are). `isolation: isolate` keeps the z-index: -1 ::before behind the
+ * list's content but inside the list's own stacking context. The
+ * background fades out on all four sides: two composited masks
+ * (horizontal + vertical), each fade landing exactly on the wrapper's
+ * padding. */
 html[data-scene-base='portfolio'].js .pf-index-list {
   position: relative;
   isolation: isolate;
-  padding: 0.75rem 1.25rem 0.75rem 0.75rem;
+  margin-left: 1.5rem;
+  padding: 0.75rem 1.25rem 0.75rem 2.75rem;
 }
 
 html[data-scene-base='portfolio'].js .pf-index-list::before {
@@ -987,7 +1033,7 @@ html[data-scene-base='portfolio'].js .pf-index-list::before {
   mask-image: linear-gradient(
       to right,
       transparent,
-      #000 0.75rem,
+      #000 2.75rem,
       #000 calc(100% - 1.25rem),
       transparent
     ),
@@ -1002,37 +1048,165 @@ html[data-scene-base='portfolio'].js .pf-index-list::before {
   -webkit-mask-composite: source-in;
 }
 
-/* Group labels: small label-mono, breathing room above each group but the
- * first. */
+/* With JS the in-list group rows are hidden — ONE vertical group label at
+ * the rail's left edge follows the centred item's group instead. (Without
+ * JS they stay: the rail is then a plain grouped list.) */
 html[data-scene-base='portfolio'].js .pf-index-group {
-  font-size: 0.625rem;
-  margin-top: 0.75rem;
+  display: none;
 }
 
-html[data-scene-base='portfolio'].js .pf-index-group:first-child {
-  margin-top: 0;
+/* The point ruler: the rail's LEFTMOST ~0.5rem column — a vertical strip
+ * of tiny dots (one per item) spread over the rail height at its far left.
+ * Purely decorative. The centred item's dot grows and turns accent. The
+ * items column starts right of it (see .pf-index-list), so the drum's bend
+ * can never push a link onto the dots. */
+html[data-scene-base='portfolio'].js .pf-index-ruler {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+html[data-scene-base='portfolio'].js .pf-index-dot {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--line);
+  transition:
+    width 0.15s ease,
+    height 0.15s ease,
+    background-color 0.15s ease;
+}
+
+html[data-scene-base='portfolio'].js .pf-index-dot.is-centred {
+  width: 5px;
+  height: 5px;
+  background: var(--accent);
+}
+
+/* The vertical group label (e.g. `02 — PROJECTS`): the rail's second
+ * column (right of the ruler, ~1rem wide — the text sits at its left
+ * edge), reading bottom-to-top (vertical-rl + rotate(180deg)), vertically
+ * centred on the rail, updated with the centred item's group (150 ms
+ * crossfade — .is-fading dips the opacity to 0 for the 75 ms the page
+ * script swaps the text). The items column starts right of it, so the
+ * drum's bend can never push a link onto the label. */
+html[data-scene-base='portfolio'].js .pf-index-label {
+  position: absolute;
+  left: 0.5rem;
+  top: 50%;
+  writing-mode: vertical-rl;
+  transform: translateY(-50%) rotate(180deg);
+  font-size: 0.625rem;
+  letter-spacing: 0.2em;
+  color: var(--muted);
+  white-space: nowrap;
+  pointer-events: none;
+  transition: opacity 75ms ease;
+}
+
+html[data-scene-base='portfolio'].js .pf-index-label.is-fading {
+  opacity: 0;
+}
+
+/* The drum: every link is a snap target on a constant-height row; the page
+ * script writes --pf-x (the leftward bend), --pf-s (scale) and --pf-o
+ * (opacity) inline on every scroll frame — NO transitions on them (they
+ * follow the scroll). transform-origin: left center keeps the row's left
+ * edge (and its snap position) fixed while the item shrinks toward it. */
+html[data-scene-base='portfolio'].js .pf-index-link {
+  height: 2.25rem;
+  scroll-snap-align: center;
+  transform: translateX(var(--pf-x, 0rem)) scale(var(--pf-s, 1));
+  transform-origin: left center;
+  opacity: var(--pf-o, 1);
+}
+
+/* The centred item: bigger title, accent number, and a reticle — a 1px
+ * accent hairline extending 3rem right from the end of the title, ending
+ * in a small filled accent node. The hairline/node are the link's
+ * ::before/::after, ordered after the title (the link is a flex row).
+ * The centred row NEVER ellipsizes its title (overflow: visible /
+ * text-overflow: clip — the other rows keep the ellipsis): if the title
+ * plus reticle exceed the column, the title overflows visibly to the
+ * right instead of being eaten by an ellipsis. */
+html[data-scene-base='portfolio'].js .pf-index-link.is-centred .pf-index-title {
+  font-size: 1.375rem;
+  font-weight: 600;
+  color: var(--fg);
+  overflow: visible;
+  text-overflow: clip;
+}
+
+html[data-scene-base='portfolio'].js .pf-index-link.is-centred .pf-index-num {
+  color: var(--accent);
+}
+
+html[data-scene-base='portfolio'].js .pf-index-link.is-centred::before {
+  content: '';
+  order: 1;
+  flex: none;
+  width: 3rem;
+  margin-left: -0.5rem; /* cancel the flex gap: start at the title's end */
+  height: 0;
+  border-top: 1px solid var(--accent);
+}
+
+html[data-scene-base='portfolio'].js .pf-index-link.is-centred::after {
+  content: '';
+  order: 2;
+  flex: none;
+  width: 0.25rem;
+  height: 0.25rem;
+  margin-left: -0.5rem; /* cancel the flex gap: end at the hairline */
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* Narrow screens: the centred row's bigger title + reticle must fit the
+ * (narrow) column — smaller centred type (1.125rem) and a shorter reticle
+ * (1.25rem). The centred title still never ellipsizes (above). */
+@media (width < 40rem) {
+  html[data-scene-base='portfolio'].js .pf-index-link.is-centred .pf-index-title {
+    font-size: 1.125rem;
+  }
+
+  html[data-scene-base='portfolio'].js .pf-index-link.is-centred::before {
+    width: 1.25rem;
+  }
 }
 
 @media (width >= 80rem) {
   /* The rail hangs off the frame in the left gutter, vertically centred
-   * on the area above the dock. The right offset is the old 2rem gutter
-   * gap plus the 0.75rem the rail moved left by (the list's left
-   * padding), so the item text stays exactly where it was; the rail is
-   * widened by 2rem so the background fades are not clipped by the scroll
-   * container. */
+   * on the area above the dock. The right offset is unchanged (the old
+   * 2rem gutter gap plus the list's 0.75rem left padding, so the item
+   * text stays exactly where it was); the width grew by 1.5rem for the
+   * rail's two left columns (point ruler ~0.5rem + vertical group label
+   * ~1rem), so the rail grows LEFTWARD into the gutter and the centred
+   * item keeps its x to the pixel. At exactly 80rem the rail's left edge
+   * still lands inside the viewport (8px without a scrollbar). */
   html[data-scene-base='portfolio'].js .pf-index {
     right: calc(100% + 2.75rem);
-    width: calc(12rem + 2rem);
+    width: calc(12rem + 3.5rem);
   }
 }
 
-/* --- dock: the summary cards glued to the bottom ----------------------------
+/* --- dock: the borderless water surface -------------------------------------
  * The dock spans the whole content column (main IS the column), sits at
- * the very bottom of main (bottom: 0 — the card touches the viewport
- * bottom edge) and is exactly --pf-dock-h tall (the page script sizes the
- * sphere against that box, never against the active card's height). With
- * JS only the active card shows; flex-end justification keeps it glued to
- * the bottom edge. */
+ * the very bottom of main (bottom: 0) and is exactly --pf-dock-h tall (the
+ * page script sizes the sphere against that box, never against the active
+ * card's height). With JS only the active card shows; flex-end
+ * justification keeps it glued to the bottom edge. The cards carry NO
+ * border and NO background — their text sits directly on the fog, which
+ * starts 4rem above the dock's top edge; the water line (a fading layout
+ * dash) sits exactly on that edge — the scene's horizon and the water
+ * reflection align with it. */
 html[data-scene-base='portfolio'].js .pf-dock {
   position: absolute;
   bottom: 0;
@@ -1047,24 +1221,114 @@ html[data-scene-base='portfolio'].js .pf-dock {
 @media (width < 80rem) {
   /* Narrow screens: inset the dock by the column padding on both sides so
    * the card does not touch the viewport edges (matching the rail). At
-   * >= 80rem the dock spans the whole content column (main IS it). */
+   * >= 80rem the dock spans the whole content column (main IS it). The
+   * water line / fog stay full viewport width (centred trick below). */
   html[data-scene-base='portfolio'].js .pf-dock {
     left: var(--panel-pad);
     right: var(--panel-pad);
   }
 }
 
-/* The card: glued to the bottom — no bottom border, the bottom padding
- * absorbs the safe-area inset, and it never grows past the dock's height
- * (the summary clamp stays three lines). */
+/* The water line: the dock's top edge, full viewport width (the dock is
+ * centred in the viewport, so `50% - 50vw` + 100vw reaches both edges),
+ * drawn with the layout-dash recipe and dissolving at both ends. */
+html[data-scene-base='portfolio'].js .pf-waterline {
+  position: absolute;
+  top: 0;
+  left: calc(50% - 50vw);
+  width: 100vw;
+  height: 0;
+  border: 0;
+  border-top: 1px solid;
+  border-image: var(--frame-dash-h) 1 0 0 0;
+  mask-image: linear-gradient(to right, transparent, #000 25%, #000 75%, transparent);
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 25%,
+    #000 75%,
+    transparent
+  );
+  pointer-events: none;
+}
+
+/* The fog: behind the dock content, full viewport width, from 4rem ABOVE
+ * the water line to the bottom of main — the cards' text rests on it. Two
+ * soft mist blobs drift slowly left/right over it (no animation under
+ * reduced motion). `overflow: clip` keeps the drifting blobs (60vw wide,
+ * offset ±8vw, translated ±6vw — they reach well past the fog's edges)
+ * INSIDE the fog's 100vw box: nothing inside .pf-fog can then extend
+ * beyond the box, so the drift can never widen the document horizontally
+ * (the drifting blobs made the page scroll sideways despite body's
+ * overflow-x: clip — clipping at the blobs' containing block, .pf-fog
+ * itself, is what contains them). */
+html[data-scene-base='portfolio'].js .pf-fog {
+  position: absolute;
+  top: -4rem;
+  bottom: 0;
+  left: calc(50% - 50vw);
+  width: 100vw;
+  overflow: clip;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    transparent 0,
+    color-mix(in srgb, var(--bg) 55%, transparent) 4rem,
+    color-mix(in srgb, var(--bg) 82%, transparent) 55%,
+    var(--bg) 100%
+  );
+}
+
+html[data-scene-base='portfolio'].js .pf-fog::before,
+html[data-scene-base='portfolio'].js .pf-fog::after {
+  content: '';
+  position: absolute;
+  width: 60vw;
+  height: 10rem;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--fg) 6%, transparent),
+    transparent
+  );
+  filter: blur(24px);
+}
+
+html[data-scene-base='portfolio'].js .pf-fog::before {
+  left: -8vw;
+  bottom: 1rem;
+  animation: pf-mist 38s ease-in-out infinite alternate;
+}
+
+html[data-scene-base='portfolio'].js .pf-fog::after {
+  right: -8vw;
+  bottom: 4rem;
+  animation: pf-mist 52s ease-in-out infinite alternate-reverse;
+}
+
+@keyframes pf-mist {
+  from {
+    transform: translateX(-6vw);
+  }
+  to {
+    transform: translateX(6vw);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-scene-base='portfolio'].js .pf-fog::before,
+  html[data-scene-base='portfolio'].js .pf-fog::after {
+    animation: none;
+  }
+}
+
+/* The card: borderless, glued to the bottom — the bottom padding absorbs
+ * the safe-area inset. It does NOT clip its overflow: the accent connector
+ * runs from the water line (above the card's top edge) down to the label
+ * dot. */
 html[data-scene-base='portfolio'].js .pf-card {
   display: none;
   position: relative;
   max-height: 100%;
-  overflow: hidden;
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-bottom: 0;
   padding: 1.25rem;
   padding-bottom: calc(1.25rem + env(safe-area-inset-bottom));
 }
@@ -1087,20 +1351,21 @@ html[data-scene-base='portfolio'].js .pf-card.is-active .pf-label-row .node {
   border-color: var(--accent);
 }
 
-/* The accent connector: the scene's anchor line ends at the card's top
- * edge (the page script sends { x: dot centre x, y: card top + 0.5 }),
- * because the opaque card covers the canvas — a line ending at the dot
- * itself would disappear behind the card. This 1px accent line runs from
- * the card's top border down to the dot's top, joining the two. Its
- * position and height come from the page script (--connector-x: dot
- * centre x and --connector-h: dot-top distance, both relative to the
- * card's box, measured on every sync), so point and line meet exactly
- * (±0.5px). */
+/* The accent connector: the scene's anchor line ends ON the water line
+ * (the page script sends { x: dot centre x, y: water line y + 0.5 }),
+ * because the fog and the dock's text cover the canvas below it — a line
+ * ending at the dot itself would disappear behind them. This 1px accent
+ * line runs from the water line down to the dot's top, joining the two.
+ * Its position comes from the page script (--connector-x: dot centre x,
+ * --connector-top: the water line's y and --connector-h: the distance from
+ * the water line to the dot's top — all relative to the card's box,
+ * measured on every sync; the water line sits ABOVE the card's top edge,
+ * hence the negative top), so point and line meet exactly (±0.5px). */
 html[data-scene-base='portfolio'].js .pf-card.is-active::before {
   content: '';
   position: absolute;
   left: calc(var(--connector-x, 0px) - 0.5px);
-  top: 0;
+  top: var(--connector-top, 0px);
   width: 1px;
   height: var(--connector-h, 0px);
   background: var(--accent);
@@ -1111,16 +1376,22 @@ html[data-scene-base='portfolio'].js .pf-card h2 {
   align-items: center;
   gap: 0.5rem;
   margin-top: 0.75rem;
-  font-size: 1.25rem;
+  font-size: 1.75rem;
   font-weight: 700;
   overflow-wrap: anywhere;
 }
 
-/* The project icon leads the card title (1.75rem). */
+@media (width >= 80rem) {
+  html[data-scene-base='portfolio'].js .pf-card h2 {
+    font-size: 2rem;
+  }
+}
+
+/* The project icon leads the card title. */
 html[data-scene-base='portfolio'].js .pf-card h2 img {
   flex: none;
-  width: 1.75rem;
-  height: 1.75rem;
+  width: 2rem;
+  height: 2rem;
   border-radius: 0.375rem;
 }
 
@@ -1128,20 +1399,86 @@ html[data-scene-base='portfolio'].js .pf-meta {
   margin-top: 0.25rem;
 }
 
-/* The summary is clamped to three lines. */
+/* The summary: 1rem, clamped to five lines (four below 40rem). */
 html[data-scene-base='portfolio'].js .pf-summary {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 5;
   overflow: hidden;
   margin-top: 0.5rem;
-  font-size: 0.9375rem;
+  font-size: 1rem;
+  line-height: 1.7;
   overflow-wrap: anywhere;
 }
 
+@media (width < 40rem) {
+  html[data-scene-base='portfolio'].js .pf-summary {
+    -webkit-line-clamp: 4;
+  }
+}
+
+/* ME card: the profile photo (a 3.5rem circle) beside the greeting; the
+ * first two sentences of the intro ride along as the summary. */
+html[data-scene-base='portfolio'].js .pf-me {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-top: 0.75rem;
+}
+
+html[data-scene-base='portfolio'].js .pf-me img {
+  flex: none;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+html[data-scene-base='portfolio'].js .pf-me-greeting {
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+/* STACK card: the two dot meters (Favor / Skill — the same markup the
+ * STACK detail uses) + the four counts in a row (a .pf-meta line). */
+html[data-scene-base='portfolio'].js .pf-meters {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+html[data-scene-base='portfolio'].js .pf-meter {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+html[data-scene-base='portfolio'].js .pf-meter-name {
+  width: 3rem;
+  flex: none;
+}
+
+/* The commit link and the history prev/next row under the summary. */
+html[data-scene-base='portfolio'].js .pf-card-links {
+  margin-top: 0.5rem;
+  font-size: 0.9375rem;
+}
+
+html[data-scene-base='portfolio'].js .pf-history-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 0.75rem;
+  font-size: 0.9375rem;
+}
+
 /* Icon buttons — the card's expand and the sheet bar's back — share one
- * recipe: square, 1px line border, no radius, muted colour, accent on
- * hover; accent outline on focus-visible. */
+ * base recipe: 1px line border, transparent background, muted colour;
+ * accent outline on focus-visible. The expand is a CIRCLE (2.25rem, accent
+ * border + accent icon on hover — no square box); the back stays square. */
 html[data-scene-base='portfolio'].js .pf-expand,
 html[data-scene-base='portfolio'].js .pf-back {
   display: inline-flex;
@@ -1149,15 +1486,19 @@ html[data-scene-base='portfolio'].js .pf-back {
   align-items: center;
   justify-content: center;
   border: 1px solid var(--line);
-  border-radius: 0;
   background: transparent;
   color: var(--muted);
   cursor: pointer;
 }
 
+html[data-scene-base='portfolio'].js .pf-back {
+  border-radius: 0;
+}
+
 html[data-scene-base='portfolio'].js .pf-expand {
-  width: 2rem;
-  height: 2rem;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
 }
 
 html[data-scene-base='portfolio'].js .pf-back {
@@ -1165,9 +1506,13 @@ html[data-scene-base='portfolio'].js .pf-back {
   height: 2.25rem;
 }
 
-html[data-scene-base='portfolio'].js .pf-expand:hover,
 html[data-scene-base='portfolio'].js .pf-back:hover {
   color: var(--fg);
+  border-color: var(--accent);
+}
+
+html[data-scene-base='portfolio'].js .pf-expand:hover {
+  color: var(--accent);
   border-color: var(--accent);
 }
 

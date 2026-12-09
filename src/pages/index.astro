@@ -59,13 +59,15 @@ const activeProjects = projectItems.filter(({ project }) => project.data.active)
 // --- Summary cards (the dock glued to the bottom of main) --------------------
 // One card per node: label (SectionLabel), title, meta and a short summary.
 // All text comes from the existing data — nothing is invented:
-//   me       greeting + the first sentence about 광운대학교 소프트웨어학부
-//   project  the first paragraph of the MDX body, as plain text (links,
-//            emphasis and inline code stripped); meta = period (+ ACTIVE)
-//   stack    meta = FAVOR n · SKILL n; summary =.single/팀/출시/기여 counts
-//   commit   meta = package + short hash; summary = the commit text
-//   history  meta = the date; summary = the text. now = the NOW lead sentence
-//   contact  the three links, inline
+//   me       the profile photo beside the greeting + the first two sentences
+//            of the intro
+//   project  icon + name + meta (period, ACTIVE) + the first TWO paragraphs
+//            of the MDX body, as plain text (links, emphasis and inline code
+//            stripped), joined and clamped
+//   stack    the two dot meters (Favor / Skill) + the four counts in a row
+//   commit   meta = package + short hash; the commit text; a link to it
+//   history  the date (title), the text, prev/next links around the ring
+//   now      the NOW lead sentence; contact: the three links, inline
 // The card is the single source of `data-slot/label/kind` per node; the
 // detail articles inside the sheet carry only `data-node`.
 const stripMarkdown = (s: string): string =>
@@ -78,35 +80,26 @@ const stripMarkdown = (s: string): string =>
 const plainText = (s: string): string =>
   stripMarkdown(s.replace(/\r?\n/g, ' ')).replace(/\s+/g, ' ').trim();
 
-// The first paragraph of an MDX body (blocks are split on blank lines).
-const firstParagraph = (body: string): string => {
+// The first `count` paragraphs of an MDX body (blocks are split on blank
+// lines), joined and returned as plain text.
+const firstParagraphs = (body: string, count: number): string => {
   const blocks = body.split(/\r?\n[ \t]*\r?\n/);
-  const first = blocks[0] ?? '';
-  return plainText(first);
+  return plainText(blocks.slice(0, count).join('\n\n'));
 };
 
-// `me` card: greeting line + the first sentence about 광운대학교 소프트웨어학부.
-const meSummary = '방문자님 안녕하세요! dev. Woong 입니다. 저는 현재 광운대학교 소프트웨어학부 에서 공부하고 있는 학생입니다.';
+// `me` card: the greeting (the photo sits beside it) + the first two
+// sentences of the intro — both verbatim from the ME detail article.
+const meGreeting = '방문자님 안녕하세요! dev. Woong 입니다.';
+const meIntro =
+  '저는 현재 광운대학교 소프트웨어학부 에서 공부하고 있는 학생입니다. 또한, 현재 Arkhive 라는 서비스를 운영 중입니다.';
 
 // `now` card: the NOW lead sentence (same text as the NOW detail's first p).
 const nowSummary = '저는 현재 광운대학교 소프트웨어학부 에서 공부하고 있는 학생입니다.';
 
 const cardSummary = (id: string): string => {
-  if (id === 'me') return meSummary;
   if (id === 'now') return nowSummary;
   const project = projectItems.find(({ project: p }) => `project-${p.id}` === id);
-  if (project) return firstParagraph(project.project.body ?? '');
-  const stackIndex = stacks.findIndex((tech) => `stack-${slugify(tech.name)}` === id);
-  if (stackIndex !== -1) {
-    const metrics = stacks[stackIndex].metrics;
-    const favor = metrics.find((m) => m.label === 'Favor')?.value ?? 0;
-    const skill = metrics.find((m) => m.label === 'Skill')?.value ?? 0;
-    const single = metrics.find((m) => m.label === 'Single projects')?.value ?? 0;
-    const team = metrics.find((m) => m.label === 'Team projects')?.value ?? 0;
-    const releases = metrics.find((m) => m.label === 'Releases')?.value ?? 0;
-    const contributes = metrics.find((m) => m.label === 'Contributes')?.value ?? 0;
-    return `단일 ${single} · 팀 ${team} · 출시 ${releases} · 기여 ${contributes}`;
-  }
+  if (project) return firstParagraphs(project.project.body ?? '', 2);
   const commit = commitNodes.find((c) => `commit-${c.name}` === id);
   if (commit) return plainText(commit.content);
   const historyIndex = history.findIndex((_, i) => `history-${i}` === id);
@@ -114,6 +107,20 @@ const cardSummary = (id: string): string => {
   return '';
 };
 
+// The four count metrics of a stack, in a row (단일/팀/출시/기여).
+const stackCounts = (techName: string): string => {
+  const tech = stacks.find((t) => t.name === techName);
+  if (!tech) return '';
+  const metrics = tech.metrics;
+  const single = metrics.find((m) => m.label === 'Single projects')?.value ?? 0;
+  const team = metrics.find((m) => m.label === 'Team projects')?.value ?? 0;
+  const releases = metrics.find((m) => m.label === 'Releases')?.value ?? 0;
+  const contributes = metrics.find((m) => m.label === 'Contributes')?.value ?? 0;
+  return `단일 ${single} · 팀 ${team} · 출시 ${releases} · 기여 ${contributes}`;
+};
+
+// The meta line per node. Stacks carry no meta line — the two dot meters
+// replace the old FAVOR/SKILL text.
 const cardMeta = (id: string): string => {
   if (id === 'me') return 'ME';
   if (id === 'now') return 'NOW';
@@ -122,13 +129,6 @@ const cardMeta = (id: string): string => {
   if (project) {
     const period = project.project.data.period.trim();
     return project.project.data.active ? `${period} ACTIVE` : period;
-  }
-  const stackIndex = stacks.findIndex((tech) => `stack-${slugify(tech.name)}` === id);
-  if (stackIndex !== -1) {
-    const metrics = stacks[stackIndex].metrics;
-    const favor = metrics.find((m) => m.label === 'Favor')?.value ?? 0;
-    const skill = metrics.find((m) => m.label === 'Skill')?.value ?? 0;
-    return `FAVOR ${favor} · SKILL ${skill}`;
   }
   const commit = commitNodes.find((c) => `commit-${c.name}` === id);
   if (commit) return `${commit.packageName} · ${commit.name}`;
@@ -231,6 +231,22 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
   },
   { label: 'CONTACT', nodes: [{ id: 'contact', title: 'CONTACT' }] },
 ];
+
+// Global running number of every node in the index (01…24, reading order) —
+// the drum rail numbers each link with it.
+const railNumbers = new Map<string, number>();
+{
+  let n = 0;
+  for (const group of groups) {
+    for (const node of group.nodes) railNumbers.set(node.id, ++n);
+  }
+}
+
+// The vertical group label at the rail's left edge: running group number +
+// label, e.g. `02 — PROJECTS`. The rail starts centred on the first node
+// (ME), so the initial text is the first group's.
+const groupLabel = (groupIndex: number): string =>
+  `${pad2(groupIndex + 1)} — ${groups[groupIndex].label}`;
 ---
 
 <BaseLayout title="웅덩이" scene="portfolio">
@@ -242,13 +258,22 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
          events pass through to the canvas. -->
     <div class="pf-stage" aria-hidden="true"></div>
 
-    <!-- Index: the vertical quick-access rail — per group a label + one
-         link per node, scrolled by the page script to keep the selection
-         centred. The groups sit inside .pf-index-list, which carries the
+    <!-- Index: the vertical "drum" picker. A scroll-snap rail of one link
+         per node (global running number + title); the page script bends the
+         links away from the vertical centre on every scroll frame, so the
+         rail reads as a curved drum. The rail is three columns: at the left
+         edge a decorative point ruler (one dot per item) and ONE vertical
+         group label that follows the centred item's group, then the items
+         column. The groups sit inside .pf-index-list, which carries the
          background (fading out on all four sides) — the scroll container's
-         own padding spacers stay background-free. Without JS it is a plain
-         list in the column. -->
+         own padding spacers stay background-free; the in-list group rows are
+         hidden with JS (they remain for no-JS, where the rail is a plain
+         grouped list). -->
     <nav class="pf-index" aria-label="포트폴리오 목차">
+      <span class="pf-index-ruler" aria-hidden="true">
+        {groups.flatMap((group) => group.nodes.map(() => <span class="pf-index-dot"></span>))}
+      </span>
+      <span class="pf-index-label label-mono">{groupLabel(0)}</span>
       <div class="pf-index-scroll">
         <div class="pf-index-list">
           {
@@ -259,8 +284,8 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
                   {group.nodes.map((node) => (
                     <li>
                       <a class="pf-index-link" href={`#${node.id}`} data-node={node.id}>
-                        <span class="node" aria-hidden="true"></span>
-                        <span>{node.title}</span>
+                        <span class="pf-index-num label-mono">{pad2(railNumbers.get(node.id) ?? 0)}</span>
+                        <span class="pf-index-title">{node.title}</span>
                       </a>
                     </li>
                   ))}
@@ -273,10 +298,18 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
     </nav>
 
     <!-- Dock: one summary card per node, glued to the bottom edge of main
-         (height --pf-dock-h). With JS only the selected card shows; its
-         SectionLabel dot is the anchor of the scene's accent line. Without
-         JS the dock is hidden entirely. -->
+         (height --pf-dock-h) — borderless: the cards' text sits directly on
+         the fog. The fog (a full-viewport-width gradient with two drifting
+         mist blobs) starts 4rem ABOVE the dock's top edge; the water line
+         (a fading layout dash) sits exactly on that edge — the scene's
+         horizon (and the water reflection) align with it. With JS only the
+         selected card shows; its SectionLabel dot is the anchor of the
+         scene's accent line (the canvas line ends on the water line above
+         the dot; a 1px accent connector runs down to the dot). Without JS
+         the dock is hidden entirely. -->
     <section class="pf-dock" aria-live="polite">
+      <div class="pf-fog" aria-hidden="true"></div>
+      <span class="pf-waterline" aria-hidden="true"></span>
       {
         groups.map((group) =>
           group.nodes.map((node, nodeIndex) => {
@@ -285,9 +318,20 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
               group.label === 'PROJECTS' ? projectItems[nodeIndex].project.data.icon : undefined;
             // The meta line is omitted when it would just repeat the title
             // (ME/"ME", NOW/"NOW", CONTACT/"CONTACT", history dates equal to
-            // their titles) or is empty.
+            // their titles) or is empty. Stacks carry no meta line at all —
+            // the dot meters replace it.
             const meta = cardMeta(node.id);
-            const showMeta = meta !== '' && meta !== node.title;
+            const showMeta = group.label !== 'STACK' && meta !== '' && meta !== node.title;
+            // History prev/next walk the history ring (wrapping at both
+            // ends); NOW — the group's last node — keeps its own panel.
+            const prevHistoryId =
+              group.label === 'HISTORY' && nodeIndex < history.length
+                ? `history-${(nodeIndex + history.length - 1) % history.length}`
+                : null;
+            const nextHistoryId =
+              group.label === 'HISTORY' && nodeIndex < history.length
+                ? `history-${(nodeIndex + 1) % history.length}`
+                : null;
             return (
               <article
                 class="pf-card"
@@ -322,39 +366,122 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
                     </svg>
                   </button>
                 </div>
-                <h2>
-                  {icon && (
+                {node.id === 'me' ? (
+                  // ME: the profile photo beside the greeting + the first
+                  // two sentences of the intro (no title row — the greeting
+                  // takes its place).
+                  <div class="pf-me">
                     <img
-                      src={icon}
-                      alt={node.title}
-                      width={28}
-                      height={28}
+                      src="/images/woong_profile_image.jpeg"
+                      alt="wjlee611 프로필 사진"
+                      width={56}
+                      height={56}
                       loading="lazy"
                     />
-                  )}
-                  {node.title}
-                </h2>
-                {showMeta && (
-                  <p class="pf-meta label-mono">{meta}</p>
-                )}
-                {node.id === 'contact' ? (
-                  <p class="pf-summary">
-                    {contactLinks.map((link, linkIndex) => (
-                      <>
-                        {linkIndex > 0 && <span aria-hidden="true"> · </span>}
-                        <a
-                          href={link.href}
-                          target={link.external ? '_blank' : undefined}
-                          rel={link.external ? 'noopener' : undefined}
-                          class="text-accent hover:text-accent-hover"
-                        >
-                          {link.text}
-                        </a>
-                      </>
-                    ))}
-                  </p>
+                    <div class="min-w-0 flex-1">
+                      <p class="pf-me-greeting">{meGreeting}</p>
+                      <p class="pf-summary">{meIntro}</p>
+                    </div>
+                  </div>
                 ) : (
-                  <p class="pf-summary">{cardSummary(node.id)}</p>
+                  <>
+                    <h2>
+                      {icon && (
+                        <img
+                          src={icon}
+                          alt={node.title}
+                          width={28}
+                          height={28}
+                          loading="lazy"
+                        />
+                      )}
+                      {node.title}
+                    </h2>
+                    {showMeta && (
+                      <p class="pf-meta label-mono">{meta}</p>
+                    )}
+                    {group.label === 'STACK' ? (
+                      <>
+                        {/* The two dot meters (Favor / Skill) — the same
+                            markup the STACK detail uses. */}
+                        <div class="pf-meters">
+                          {stacks[nodeIndex].metrics
+                            .filter((metric) => metric.scale !== undefined)
+                            .map((metric) => (
+                              <div class="pf-meter">
+                                <span class="pf-meter-name label-mono">{metric.label}</span>
+                                <span
+                                  class="flex items-center gap-1"
+                                  style="--node: 6px"
+                                  aria-hidden="true"
+                                >
+                                  {Array.from({ length: 10 }, (_, i) => (
+                                    <span
+                                      class={
+                                        i < Math.round(metric.value / 10)
+                                          ? 'node is-filled'
+                                          : 'node'
+                                      }></span>
+                                  ))}
+                                </span>
+                                <span class="shrink-0 font-mono text-xs">
+                                  {metric.value} / {metric.scale}
+                                </span>
+                              </div>
+                            ))}
+                        </div>
+                        <p class="pf-meta label-mono">{stackCounts(node.title)}</p>
+                      </>
+                    ) : node.id === 'contact' ? (
+                      <p class="pf-summary">
+                        {contactLinks.map((link, linkIndex) => (
+                          <>
+                            {linkIndex > 0 && <span aria-hidden="true"> · </span>}
+                            <a
+                              href={link.href}
+                              target={link.external ? '_blank' : undefined}
+                              rel={link.external ? 'noopener' : undefined}
+                              class="text-accent hover:text-accent-hover"
+                            >
+                              {link.text}
+                            </a>
+                          </>
+                        ))}
+                      </p>
+                    ) : (
+                      <>
+                        <p class="pf-summary">{cardSummary(node.id)}</p>
+                        {group.label === 'CONTRIBUTIONS' && (
+                          <p class="pf-card-links">
+                            <a
+                              href={commitNodes[nodeIndex].href}
+                              target="_blank"
+                              rel="noopener"
+                              class="text-accent hover:text-accent-hover"
+                            >
+                              GitHub ↗
+                            </a>
+                          </p>
+                        )}
+                        {(prevHistoryId || nextHistoryId) && (
+                          <p class="pf-history-nav">
+                            <a
+                              href={`#${prevHistoryId}`}
+                              class="text-accent hover:text-accent-hover"
+                            >
+                              ← prev
+                            </a>
+                            <a
+                              href={`#${nextHistoryId}`}
+                              class="text-accent hover:text-accent-hover"
+                            >
+                              next →
+                            </a>
+                          </p>
+                        )}
+                      </>
+                    )}
+                  </>
                 )}
               </article>
             );
@@ -732,12 +859,14 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
 </BaseLayout>
 
 <script>
-  // Portfolio page script (P4): the hanging-sphere page — the sphere's
-  // centre sits on main's top edge (its upper half overflows above the
-  // page area, behind the header); around it sit an index rail, a dock of
-  // summary cards glued to the bottom and a full-screen detail sheet. Runs
-  // on `astro:page-load` only while `.pf` exists and cleans everything up
-  // on `astro:before-swap` (the DOM is swapped on every ClientRouter
+  // Portfolio page script (P5b): the raised-sphere page — the sphere's
+  // centre sits ABOVE main's top edge (it overflows further upwards, behind
+  // the header) and its mirror image ripples in the water below the fog;
+  // around it sit the index drum (a scroll-snap rail the page script bends
+  // like a drum on every scroll frame), a borderless dock of summary cards
+  // glued to the bottom (water line + fog) and a full-screen detail sheet.
+  // Runs on `astro:page-load` only while `.pf` exists and cleans everything
+  // up on `astro:before-swap` (the DOM is swapped on every ClientRouter
   // navigation).
   //
   // The scene (src/scripts/scene.ts) owns the canvas; this script only
@@ -904,23 +1033,25 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
     const sheetIsOpen = () => sheet.classList.contains('is-open');
 
     // --- stage placement (synchronous) ------------------------------------------
-    // The hanging sphere: its centre sits ON the top edge of main (cy = m.top),
-    // so the upper half overflows above the page area (behind/under the
-    // header, off-screen) and the visible lower half fills the area above
-    // the dock. R is capped by the free vertical space above the dock
-    // (÷ 1.06 — the perspective silhouette factor, so even the lowest point
-    // stays above the dock) and by the viewport width (0.75 × — 0.95 ×
-    // below 640px, where the narrower viewport would otherwise leave the
-    // sphere tiny). The dock height is measured from its box — constant
+    // The raised sphere: `free` is the water line's y (the dock's top edge)
+    // minus the 24 px gap the sphere's lowest point keeps above it. The
+    // centre sits ABOVE main's top edge — cy = free - 1.06 R, so the
+    // perspective silhouette's lowest point lands exactly on `free` — the
+    // sphere overflows further upwards (behind/under the header; `ceiling`
+    // hides its labels and presses there) and grows larger. R is capped by
+    // the free vertical space (÷ 0.81) and by the viewport width (0.8 × —
+    // 1.05 × below 640px, where the narrower viewport would otherwise leave
+    // the sphere tiny). The dock height is measured from its box — constant
     // via the --pf-dock-h token, NEVER the active card's height, so the
     // sphere does not resize when the selection changes.
     //
-    // `horizon` is the safety clip at the dock's top edge (nothing draws
-    // behind the cards); `ceiling` hides the upper half behind the header
-    // (the engine skips labels/hit-tests above it and ignores presses
-    // there — the drawing itself is NOT clipped). Focused vertices rotate
-    // towards `front` — [0, 0.5, -0.866], slightly below the centre (screen
-    // +y is down) — so the selection lands in the visible LOWER half.
+    // `horizon` is the water line (the dock's top edge): the scene clips
+    // the sphere above it and draws its rippled mirror image below it
+    // (`reflection`). `ceiling` hides the upper half behind the header (the
+    // engine skips labels/hit-tests above it and ignores presses there —
+    // the drawing itself is NOT clipped). Focused vertices rotate towards
+    // `front` — [0, 0.6, -0.8], slightly below the centre (screen +y is
+    // down) — so the selection lands in the visible lower part.
     //
     // Published SYNCHRONOUSLY at setup, BEFORE the first `scene:select`:
     // the engine focuses a selection against the front carried by the latest
@@ -930,21 +1061,22 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
     const publishStage = () => {
       const m = main.getBoundingClientRect();
       const dockH = dock.getBoundingClientRect().height;
-      const top = m.top;
-      const bottomFree = m.bottom - dockH - 24;
+      const dockTop = m.bottom - dockH;
+      const free = dockTop - 24;
       const R = Math.min(
-        (bottomFree - top) / 1.06,
-        (window.innerWidth < 640 ? 0.95 : 0.75) * window.innerWidth,
+        (free - m.top) / 0.81,
+        (window.innerWidth < 640 ? 1.05 : 0.8) * window.innerWidth,
       );
       window.dispatchEvent(
         new CustomEvent('scene:stage', {
           detail: {
             cx: window.innerWidth / 2,
-            cy: top,
+            cy: free - 1.06 * R,
             R,
-            horizon: m.bottom - dockH,
-            ceiling: top,
-            front: [0, 0.5, -0.866],
+            horizon: dockTop,
+            ceiling: m.top,
+            front: [0, 0.6, -0.8],
+            reflection: true,
           },
         }),
       );
@@ -953,13 +1085,15 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
     // --- stage + anchor sync (rAF-throttled) ------------------------------------
     // Re-publishes the stage and recomputes the anchor on resize, on scroll
     // and after select. The anchor point the selection line ends at is the
-    // ACTIVE card's TOP EDGE, directly above the label dot: the opaque card
-    // covers the canvas, so a line ending at the dot itself would disappear
-    // behind the card. A 1px accent connector drawn inside the card (CSS
-    // ::before, positioned by the --connector-x/--connector-h custom
-    // properties set here) joins the card's top edge down to the dot, so
-    // point and line meet exactly (±0.5px). Null while the sheet is open
-    // (the card is covered) or when the dot is outside the viewport.
+    // WATER LINE (the dock's top edge) directly above the label dot: the
+    // fog and the dock's text cover the canvas below it, so a line ending
+    // at the dot itself would disappear behind them. A 1px accent connector
+    // drawn from the water line down to the dot (CSS ::before on the active
+    // card, positioned by the --connector-x/--connector-top/--connector-h
+    // custom properties set here — the water line sits ABOVE the card's top
+    // edge, hence the negative top) joins the two, so point and line meet
+    // exactly (±0.5px). Null while the sheet is open (the dock is covered)
+    // or when the dot is outside the viewport.
     const syncStageAnchor = () => {
       if (rafPending) return;
       rafPending = true;
@@ -976,18 +1110,26 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
             const dotRect = dot.getBoundingClientRect();
             if (dotRect.bottom >= 0 && dotRect.top <= window.innerHeight) {
               const cardRect = active.card.getBoundingClientRect();
+              const dockRect = dock.getBoundingClientRect();
               const dotCx = dotRect.left + dotRect.width / 2;
-              point = { x: dotCx, y: cardRect.top + 0.5 };
+              // The water line's y (the dock's top edge, +0.5 to the middle
+              // of its 1px) and the dot's centre x.
+              point = { x: dotCx, y: dockRect.top + 0.5 };
               // Connector geometry relative to the card's box: the dot's
-              // centre x (the CSS subtracts half the 1px line) and the
-              // distance from the card's top to the dot's top edge.
+              // centre x (the CSS subtracts half the 1px line), the water
+              // line's y (above the card's top edge) and the distance from
+              // the water line to the dot's top edge.
               active.card.style.setProperty(
                 '--connector-x',
                 `${dotCx - cardRect.left}px`,
               );
               active.card.style.setProperty(
+                '--connector-top',
+                `${dockRect.top - cardRect.top}px`,
+              );
+              active.card.style.setProperty(
                 '--connector-h',
-                `${dotRect.top - cardRect.top}px`,
+                `${dotRect.top - dockRect.top}px`,
               );
             }
           }
@@ -1021,17 +1163,14 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
     );
 
     // --- index rail centring ------------------------------------------------------
-    // Keeps the selected entry centred in the vertical index rail. Runs on
-    // selection change (smooth, unless reduced motion), on initial load and
-    // on resize ('auto'). Manual scrollTo on the rail only — scrollIntoView
-    // would scroll the page as well. The link's offset is measured relative
+    // Keeps a rail entry centred in the vertical rail. Runs on selection
+    // change (smooth, unless reduced motion), on initial load and on resize
+    // ('auto'). Manual scrollTo on the rail only — scrollIntoView would
+    // scroll the page as well. The link's offset is measured relative
     // to the scroll container via the rects (offsetTop no longer works: the
-    // .pf-index-list wrapper is now the link's offsetParent); rect
-    // difference + scrollTop is scroll-independent.
-    const centerIndex = (behavior: ScrollBehavior) => {
-      const active = nodes.find((n) => n.card.classList.contains('is-active'));
-      const link = active?.link;
-      if (!link) return;
+    // .pf-index-list wrapper is the link's offsetParent); rect difference +
+    // scrollTop is scroll-independent.
+    const scrollLinkToCentre = (link: HTMLAnchorElement, behavior: ScrollBehavior) => {
       const linkRect = link.getBoundingClientRect();
       const linkTop =
         linkRect.top - indexScroll.getBoundingClientRect().top + indexScroll.scrollTop;
@@ -1039,6 +1178,13 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
         top: linkTop - indexScroll.clientHeight / 2 + linkRect.height / 2,
         behavior,
       });
+    };
+
+    const centerIndex = (behavior: ScrollBehavior) => {
+      const active = nodes.find((n) => n.card.classList.contains('is-active'));
+      const link = active?.link;
+      if (!link) return;
+      scrollLinkToCentre(link, behavior);
     };
 
     // --- selection -------------------------------------------------------------
@@ -1068,8 +1214,154 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
           detail: { vertex: node.vertex, focus: opts.focus !== false },
         }),
       );
+      // Any live preview highlight (drum scroll, link hover/focus) is stale
+      // the moment the selection changes: clear it, so a preview vertex can
+      // never stay accent-filled NEXT TO the selected one (the selected
+      // vertex paints with its own fill + ring — no highlight needed).
+      window.dispatchEvent(
+        new CustomEvent('scene:highlight', { detail: { vertices: [] } }),
+      );
       syncStageAnchor();
     };
+
+    // --- index drum ----------------------------------------------------------------
+    // The rail is a scroll-snap picker: the link whose centre is closest to
+    // the rail's vertical centre is the "centred" one. Every scroll frame
+    // recomputes, for each link, its distance d from the rail centre
+    // (clamped to [-1, 1]) and writes three inline CSS variables — --pf-x
+    // (the drum's leftward bend), --pf-s (scale) and --pf-o (opacity) — so
+    // the rail reads as a curved drum bending away to the left; the centred
+    // link carries .is-centred (bigger title + reticle) and its ruler dot
+    // .is-centred too. While scrolling, the centred vertex is previewed on
+    // the sphere (scene:highlight); once the scroll settles (`scrollend`
+    // where supported, else 140 ms after the last scroll event) the centred
+    // item becomes the selection (select → the sphere turns to it) unless
+    // it already is, and the preview highlight clears. Programmatic scrolls
+    // (select/keyboard/hash/sphere pick centre the rail themselves) can
+    // never re-select a different item: settle compares ids.
+    const indexLabel = pf.querySelector<HTMLElement>('.pf-index-label');
+    const indexDots = Array.from(pf.querySelectorAll<HTMLElement>('.pf-index-dot'));
+    // Group rows (hidden with JS) in rail order + the group index of every
+    // link — the vertical label follows the centred item's group.
+    const groupRows = Array.from(pf.querySelectorAll<HTMLElement>('.pf-index-group'));
+    const groupIndexOf = new Map<HTMLAnchorElement, number>();
+    for (const link of links) {
+      const row = link.closest('ul')?.previousElementSibling;
+      const gi = row instanceof HTMLElement ? groupRows.indexOf(row) : -1;
+      if (gi !== -1) groupIndexOf.set(link, gi);
+    }
+
+    let centredId: string | null = null;
+    let drumRafId = 0;
+    let drumRafPending = false;
+    let settleTimer = 0;
+    let labelTimer = 0;
+    let labelText = indexLabel?.textContent ?? '';
+
+    // Recomputes the drum look (per-link CSS variables, .is-centred, ruler
+    // dots, the vertical group label) and — when `preview` — dispatches the
+    // centred vertex as a live highlight while scrolling.
+    const updateDrum = (preview = false) => {
+      const railRect = indexScroll.getBoundingClientRect();
+      const railCentreY = railRect.top + indexScroll.clientHeight / 2;
+      const halfRail = indexScroll.clientHeight / 2 || 1;
+      let bestLink: HTMLAnchorElement | null = null;
+      let bestId = '';
+      let bestAbs = Infinity;
+      for (const link of links) {
+        const rect = link.getBoundingClientRect();
+        const d = Math.max(
+          -1,
+          Math.min(1, (rect.top + rect.height / 2 - railCentreY) / halfRail),
+        );
+        link.style.setProperty('--pf-x', `${(1 - Math.cos((d * Math.PI) / 2)) * -2.75}rem`);
+        link.style.setProperty('--pf-s', `${1 - 0.28 * Math.abs(d)}`);
+        link.style.setProperty('--pf-o', `${1 - 0.72 * Math.abs(d)}`);
+        const abs = Math.abs(d);
+        if (abs < bestAbs) {
+          bestAbs = abs;
+          bestLink = link;
+          bestId = link.dataset.node ?? '';
+        }
+      }
+      for (const link of links) link.classList.toggle('is-centred', link === bestLink);
+      const bestIndex = bestLink ? links.indexOf(bestLink) : -1;
+      indexDots.forEach((dot, i) => dot.classList.toggle('is-centred', i === bestIndex));
+      // The vertical group label follows the centred item's group: 150 ms
+      // crossfade (fade out, swap the text, fade in).
+      const gi = bestLink ? (groupIndexOf.get(bestLink) ?? -1) : -1;
+      if (gi !== -1 && indexLabel) {
+        const text = `${String(gi + 1).padStart(2, '0')} — ${
+          groupRows[gi]?.textContent?.trim() ?? ''
+        }`;
+        if (text !== labelText) {
+          labelText = text;
+          if (labelTimer) clearTimeout(labelTimer);
+          indexLabel.classList.add('is-fading');
+          labelTimer = window.setTimeout(() => {
+            labelTimer = 0;
+            indexLabel.textContent = text;
+            indexLabel.classList.remove('is-fading');
+          }, 75);
+        }
+      }
+      // Live preview while scrolling: only when the centred item changes —
+      // and it is always the CENTRED node's OWN vertex, looked up in the
+      // resolved node map (byId: id → { vertex, ... }), never a list index.
+      if (preview && bestId && bestId !== centredId) {
+        const node = byId.get(bestId);
+        if (node) {
+          window.dispatchEvent(
+            new CustomEvent('scene:highlight', { detail: { vertices: [node.vertex] } }),
+          );
+        }
+      }
+      centredId = bestId || null;
+    };
+
+    // The scroll settled: the centred item becomes the selection (unless it
+    // already is — the id comparison is the loop guard against
+    // programmatic scrolls) and the preview highlight clears.
+    const settleDrum = () => {
+      settleTimer = 0;
+      updateDrum();
+      window.dispatchEvent(
+        new CustomEvent('scene:highlight', { detail: { vertices: [] } }),
+      );
+      const id = centredId;
+      if (!id) return;
+      const selected =
+        nodes.find((n) => n.card.classList.contains('is-active'))?.id ?? null;
+      if (id !== selected) select(id, { push: true });
+    };
+
+    // While the rail scrolls: the drum look runs rAF-throttled; the settle
+    // is detected with `scrollend` where supported, else 140 ms after the
+    // last scroll event.
+    const supportsScrollEnd = 'onscrollend' in indexScroll;
+    on(
+      indexScroll,
+      'scroll',
+      () => {
+        if (drumRafPending) return;
+        drumRafPending = true;
+        drumRafId = requestAnimationFrame(() => {
+          drumRafPending = false;
+          updateDrum(true);
+        });
+        if (!supportsScrollEnd) {
+          if (settleTimer) clearTimeout(settleTimer);
+          settleTimer = window.setTimeout(settleDrum, 140);
+        }
+      },
+      { passive: true },
+    );
+    if (supportsScrollEnd) {
+      on(indexScroll, 'scrollend', () => {
+        if (settleTimer) clearTimeout(settleTimer);
+        settleDrum();
+      });
+    }
 
     // --- full-screen detail sheet --------------------------------------------
     // The sheet slides up over the whole viewport and shows the full detail
@@ -1154,8 +1446,17 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
     // Initial selection: the hash if it names a node, else `me`.
     const hashId = location.hash.slice(1);
     select(byId.has(hashId) ? hashId : 'me', { push: false });
-    // Centre the active entry ('auto' — the page just loaded).
+    // Centre the active entry ('auto' — the page just loaded) and paint the
+    // drum's initial look.
     centerIndex('auto');
+    updateDrum();
+    // Initial-load highlight clear: the persisted scene can carry a
+    // highlight set left by an earlier interaction (the canvas module
+    // outlives the page), so the portfolio always starts with NONE — only
+    // the selection paints (fill + ring on the selected vertex).
+    window.dispatchEvent(
+      new CustomEvent('scene:highlight', { detail: { vertices: [] } }),
+    );
     // A hash on load would make the browser jump to the detail article —
     // which lives inside the (hidden) sheet; the portfolio page never
     // needs that jump, so undo it.
@@ -1173,11 +1474,20 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
     }
 
     // --- index interactions ------------------------------------------------------
+    // Hover/focus preview the link's vertex on the sphere. A click scrolls
+    // the item to the centre — selection happens on the settle pass — or,
+    // when it is already centred, selects it immediately. (The in-list group
+    // rows are hidden with JS; the vertical group label at the rail's left
+    // edge replaces their hover-highlight role.)
     for (const link of links) {
       const id = link.dataset.node ?? '';
       on(link, 'click', (event) => {
         event.preventDefault();
-        select(id, { push: true });
+        if (id === centredId) {
+          select(id, { push: true });
+        } else {
+          scrollLinkToCentre(link, reducedMotion.matches ? 'auto' : 'smooth');
+        }
       });
       const highlight = () => {
         const node = byId.get(id);
@@ -1196,27 +1506,6 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
       on(link, 'focus', highlight);
       on(link, 'mouseleave', clearHighlight);
       on(link, 'blur', clearHighlight);
-    }
-
-    // Group labels: hover highlights every vertex of the group.
-    for (const label of pf.querySelectorAll<HTMLElement>('.pf-index-group')) {
-      const rail = label.nextElementSibling; // the group's <ul>
-      on(label, 'mouseenter', () => {
-        if (!rail) return;
-        const vertices = Array.from(
-          rail.querySelectorAll<HTMLAnchorElement>('a[data-node]'),
-        )
-          .map((link) => byId.get(link.dataset.node ?? '')?.vertex)
-          .filter((vertex): vertex is number => typeof vertex === 'number');
-        window.dispatchEvent(
-          new CustomEvent('scene:highlight', { detail: { vertices } }),
-        );
-      });
-      on(label, 'mouseleave', () => {
-        window.dispatchEvent(
-          new CustomEvent('scene:highlight', { detail: { vertices: [] } }),
-        );
-      });
     }
 
     // --- scene events out to the page ------------------------------------------
@@ -1359,6 +1648,22 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
       }
     });
 
+    // --- links inside the dock ----------------------------------------------------
+    // Anchor links inside the dock cards (the history prev/next links):
+    // select the node like the index links do (the hash follows via
+    // replaceState). External links pass through untouched.
+    on(dock, 'click', (event) => {
+      const target = event.target as HTMLElement | null;
+      const link = target?.closest?.('a');
+      if (!link) return;
+      const href = link.getAttribute('href');
+      if (!href || !href.startsWith('#')) return;
+      const id = href.slice(1);
+      if (!byId.has(id)) return;
+      event.preventDefault();
+      select(id, { push: true });
+    });
+
     // --- interactivity gate ----------------------------------------------------------
     // The sphere is interactive at every width and pointer type: the engine
     // handles touch itself (`touch-action: pan-y` — vertical swipes keep
@@ -1369,10 +1674,12 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
 
     // --- resize / scroll sync ---------------------------------------------------------
     // The sphere geometry follows the viewport; the index rail re-centres on
-    // resize (the structure is the same at every width).
+    // resize and the drum look is repainted (its variables depend on the
+    // rail's geometry).
     on(window, 'resize', () => {
       syncStageAnchor();
       centerIndex('auto');
+      updateDrum();
     });
     on(window, 'scroll', syncStageAnchor);
     syncStageAnchor();
@@ -1399,6 +1706,9 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
       }
       if (rafPending) cancelAnimationFrame(rafId);
       if (scrollRafPending) cancelAnimationFrame(scrollRafId);
+      if (drumRafPending) cancelAnimationFrame(drumRafId);
+      if (settleTimer) clearTimeout(settleTimer);
+      if (labelTimer) clearTimeout(labelTimer);
     };
   };
 
