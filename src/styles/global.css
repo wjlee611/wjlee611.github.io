@@ -5,6 +5,11 @@
 /* Fonts */
 @import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 @import "@fontsource-variable/jetbrains-mono";
+/* Korean fallback for monospaced text only (JetBrains Mono has no Hangul):
+ * a locally installed D2Coding first, else Nanum Gothic Coding — the font
+ * D2Coding is derived from — served in unicode-range slices. */
+@import "@fontsource/nanum-gothic-coding/400.css";
+@import "@fontsource/nanum-gothic-coding/700.css";
 
 /* Design tokens */
 :root {
@@ -88,7 +93,9 @@
 @theme {
   --font-sans:
     "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-mono:
+    "JetBrains Mono Variable", "D2Coding", "Nanum Gothic Coding", ui-monospace, SFMono-Regular,
+    Menlo, monospace;
   --container-content: 42.5rem; /* 680px → max-w-content */
 }
 
