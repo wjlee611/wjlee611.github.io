@@ -201,9 +201,9 @@ const REFLECT_RIPPLE_FREQ = 0.09;
 /** Ripple phase per ms of clock, rad. */
 const REFLECT_RIPPLE_TIME = 0.0016;
 /** Ripple shift at the horizon, px. */
-const REFLECT_RIPPLE_BASE = 1;
+const REFLECT_RIPPLE_BASE = 0.4;
 /** Extra ripple shift per px of depth, px. */
-const REFLECT_RIPPLE_GROWTH = 0.035;
+const REFLECT_RIPPLE_GROWTH = 0.012;
 /** Depth fade end, px (uncapped: the fade spans the whole water). */
 const REFLECT_FADE_MAX = Infinity;
 /** Depth fade end as a fraction of the space below the horizon. */

@@ -960,7 +960,7 @@ html[data-scene-base='portfolio'].js .pf-index {
    * three-column layout). */
   html[data-scene-base='portfolio'].js .pf-index {
     left: calc(var(--panel-pad) - 0.75rem);
-    width: clamp(10rem, 46vw, 15rem);
+    width: clamp(10rem, 56vw, 16rem);
   }
 }
 
@@ -1128,57 +1128,25 @@ html[data-scene-base='portfolio'].js .pf-index-link {
   opacity: var(--pf-o, 1);
 }
 
-/* The centred item: bigger title, accent number, and a reticle — a 1px
- * accent hairline extending 3rem right from the end of the title, ending
- * in a small filled accent node. The hairline/node are the link's
- * ::before/::after, ordered after the title (the link is a flex row).
- * The centred row NEVER ellipsizes its title (overflow: visible /
- * text-overflow: clip — the other rows keep the ellipsis): if the title
- * plus reticle exceed the column, the title overflows visibly to the
- * right instead of being eaten by an ellipsis. */
+/* The centred item: bigger title and an accent number. A long centred
+ * title would not fit the rail: the page script shrinks its font size
+ * until number + title fit the row (inline font-size, never below the
+ * other rows), so the full title stays visible where it can; the
+ * inherited ellipsis covers the rest — the rail never overflows sideways. */
 html[data-scene-base='portfolio'].js .pf-index-link.is-centred .pf-index-title {
   font-size: 1.375rem;
   font-weight: 600;
   color: var(--fg);
-  overflow: visible;
-  text-overflow: clip;
 }
 
 html[data-scene-base='portfolio'].js .pf-index-link.is-centred .pf-index-num {
   color: var(--accent);
 }
 
-html[data-scene-base='portfolio'].js .pf-index-link.is-centred::before {
-  content: '';
-  order: 1;
-  flex: none;
-  width: 3rem;
-  margin-left: -0.5rem; /* cancel the flex gap: start at the title's end */
-  height: 0;
-  border-top: 1px solid var(--accent);
-}
-
-html[data-scene-base='portfolio'].js .pf-index-link.is-centred::after {
-  content: '';
-  order: 2;
-  flex: none;
-  width: 0.25rem;
-  height: 0.25rem;
-  margin-left: -0.5rem; /* cancel the flex gap: end at the hairline */
-  border-radius: 50%;
-  background: var(--accent);
-}
-
-/* Narrow screens: the centred row's bigger title + reticle must fit the
- * (narrow) column — smaller centred type (1.125rem) and a shorter reticle
- * (1.25rem). The centred title still never ellipsizes (above). */
+/* Narrow screens: smaller centred type. */
 @media (width < 40rem) {
   html[data-scene-base='portfolio'].js .pf-index-link.is-centred .pf-index-title {
     font-size: 1.125rem;
-  }
-
-  html[data-scene-base='portfolio'].js .pf-index-link.is-centred::before {
-    width: 1.25rem;
   }
 }
 
@@ -1193,7 +1161,9 @@ html[data-scene-base='portfolio'].js .pf-index-link.is-centred::after {
    * still lands inside the viewport (8px without a scrollbar). */
   html[data-scene-base='portfolio'].js .pf-index {
     right: calc(100% + 2.75rem);
-    width: calc(12rem + 3.5rem);
+    /* As wide as the gutter allows (up to 20.5rem): long centred titles
+     * need the room; the cap keeps the rail inside the viewport. */
+    width: min(20.5rem, calc(50vw - var(--content-w) / 2 - 3.25rem));
   }
 }
 

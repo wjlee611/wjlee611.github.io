@@ -1229,7 +1229,7 @@ const groupLabel = (groupIndex: number): string =>
     // (clamped to [-1, 1]) and writes three inline CSS variables — --pf-x
     // (the drum's leftward bend), --pf-s (scale) and --pf-o (opacity) — so
     // the rail reads as a curved drum bending away to the left; the centred
-    // link carries .is-centred (bigger title + reticle) and its ruler dot
+    // link carries .is-centred (bigger title) and its ruler dot
     // .is-centred too. While scrolling, the centred vertex is previewed on
     // the sphere (scene:highlight); once the scroll settles (`scrollend`
     // where supported, else 140 ms after the last scroll event) the centred
@@ -1255,6 +1255,43 @@ const groupLabel = (groupIndex: number): string =>
     let settleTimer = 0;
     let labelTimer = 0;
     let labelText = indexLabel?.textContent ?? '';
+
+    // The centred title is bigger than the others; a long one ("말하는
+    // 사이에 주문 완료!") would not fit the rail and get cut. Shrink its
+    // font size just enough that number + title fit the row (never below
+    // the other rows' size; then the CSS ellipsis). Re-measured only when the
+    // centred link or the rail width changes; the previous link is reset.
+    let fittedLink: HTMLAnchorElement | null = null;
+    let fittedWidth = 0;
+    const fitCentredTitle = (link: HTMLAnchorElement | null) => {
+      const width = link ? link.clientWidth : 0;
+      if (link === fittedLink && width === fittedWidth) return;
+      fittedLink
+        ?.querySelector<HTMLElement>('.pf-index-title')
+        ?.style.removeProperty('font-size');
+      fittedLink = link;
+      fittedWidth = width;
+      const title = link?.querySelector<HTMLElement>('.pf-index-title');
+      if (!link || !title) return;
+      const cs = getComputedStyle(link);
+      const num = link.querySelector<HTMLElement>('.pf-index-num');
+      // Row: number, gap, title.
+      const avail =
+        link.clientWidth -
+        (parseFloat(cs.paddingLeft) || 0) -
+        (parseFloat(cs.paddingRight) || 0) -
+        (num?.offsetWidth ?? 0) -
+        (parseFloat(cs.columnGap) || 0) -
+        2;
+      const natural = title.scrollWidth;
+      if (avail > 0 && natural > avail) {
+        const base = parseFloat(getComputedStyle(title).fontSize);
+        // Never smaller than the other rows' titles (0.9375rem): below that
+        // the CSS ellipsis takes over instead.
+        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+        title.style.fontSize = `${Math.max(0.9375 * rem, (base * avail) / natural)}px`;
+      }
+    };
 
     // Recomputes the drum look (per-link CSS variables, .is-centred, ruler
     // dots, the vertical group label) and — when `preview` — dispatches the
@@ -1283,6 +1320,7 @@ const groupLabel = (groupIndex: number): string =>
         }
       }
       for (const link of links) link.classList.toggle('is-centred', link === bestLink);
+      fitCentredTitle(bestLink);
       const bestIndex = bestLink ? links.indexOf(bestLink) : -1;
       indexDots.forEach((dot, i) => dot.classList.toggle('is-centred', i === bestIndex));
       // The vertical group label follows the centred item's group: 150 ms
