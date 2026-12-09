@@ -53,8 +53,11 @@ const categoryCounts = await Promise.all(
                 <span class="rail-title shrink-0 font-medium">
                   {category.data.title}
                 </span>
+                {/* Dotted leader on the centre of the title's first line, at the
+                    same offset as the connector (`--hl` = the head's line
+                    height), not on the text baseline. */}
                 <span
-                  class="flex-1 border-b border-dotted border-line"
+                  class="h-0 flex-1 self-start border-t border-dotted border-line mt-[calc(var(--hl)/2_-_0.5px)]"
                   aria-hidden="true"></span>
                 <span class="font-mono text-xs text-muted">{categoryCounts[i]}</span>
               </span>
