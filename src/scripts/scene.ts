@@ -11,8 +11,10 @@
 //
 // No DOM geometry libraries: plain Canvas 2D plus the math in
 // scene-geometry.ts. Rotation is driven by `Date.now()` so it continues
-// seamlessly across page navigations (the canvas carries
-// `view-transition-name: scene`).
+// seamlessly across page navigations: the canvas persists
+// (`transition:persist` in Scene.astro) and `syncScenePage()` — run on
+// `astro:after-swap` — glides it to the new page's state via the existing
+// lerp, with no redraw from scratch and no afterimage.
 
 import {
   buildGeometry,
@@ -34,6 +36,10 @@ interface Targets {
   fps: number;
   /** Internal resolution multiplier on top of dpr. */
   res: number;
+  /** Gaussian blur in CSS pixels, written to the canvas every frame. */
+  blur: number;
+  /** Canvas opacity (0–1), written to the canvas every frame. */
+  alpha: number;
 }
 
 interface Projected {
@@ -72,9 +78,9 @@ const focusKeys = new Set<string>();
 const pulseTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 let currentState: SceneState = 'ambient';
-let targets: Targets = { m: 0, R: 0, cx: 0, cy: 0, fps: 30, res: 0.5 };
+let targets: Targets = { m: 0, R: 0, cx: 0, cy: 0, fps: 30, res: 0.5, blur: 8, alpha: 0.35 };
 /** Values that lerp toward `targets` every frame. */
-const cur = { m: 0, R: 0, cx: 0, cy: 0 };
+const cur = { m: 0, R: 0, cx: 0, cy: 0, blur: 8, alpha: 0.35 };
 
 // --- colours ---------------------------------------------------------------
 
@@ -110,32 +116,6 @@ let pointerX = 0;
 let pointerY = 0;
 let pointerSeen = false;
 
-// --- cross-document handoff -----------------------------------------------------
-
-/** sessionStorage key carrying the leaving page's scene state. */
-const HANDOFF_KEY = 'scene-handoff';
-/** A handoff at least this old is ignored (the navigation did not complete). */
-const HANDOFF_MAX_AGE_MS = 2000;
-
-interface SavedScene {
-  m: number;
-  R: number;
-  cx: number;
-  cy: number;
-  state: SceneState;
-  vw: number;
-  vh: number;
-  t: number;
-}
-
-/** True while the `data-scene` attribute write is deferred, so a pending
- * handoff state switch is not overwritten by `applyState`. */
-let stateAttrDeferred = false;
-/** Set once a usable handoff has been applied (debug log). */
-let handoffUsed = false;
-/** `document.prerendering` at init time (debug log). */
-let prerenderedAtInit = false;
-
 // --- state helpers -------------------------------------------------------------
 
 function computeEffective(): SceneState {
@@ -144,10 +124,43 @@ function computeEffective(): SceneState {
   return baseState;
 }
 
+/** Re-read the current page's scene configuration: the base state from
+ * `<html data-scene-base>` and the optional `?scene=` override. */
+function readPageState() {
+  baseState =
+    document.documentElement.dataset.sceneBase === 'portfolio'
+      ? 'portfolio'
+      : 'ambient';
+
+  // `?scene=ambient|portfolio|focus` forces the effective state (testing).
+  const forced = new URLSearchParams(window.location.search).get('scene');
+  forcedState =
+    forced === 'ambient' || forced === 'portfolio' || forced === 'focus'
+      ? forced
+      : null;
+}
+
+/** Drop every focus the previous page may have left (the canvas persists
+ * across navigations): focus keys and their pulse timers. */
+function clearFocus() {
+  focusKeys.clear();
+  for (const timer of pulseTimers.values()) clearTimeout(timer);
+  pulseTimers.clear();
+}
+
 function stateTargets(state: SceneState): Targets {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  const t: Targets = { m: 0, R: 0, cx: 0, cy: 0, fps: 30, res: 0.5 };
+  const t: Targets = {
+    m: 0,
+    R: 0,
+    cx: 0,
+    cy: 0,
+    fps: 30,
+    res: 0.5,
+    blur: 8,
+    alpha: 0.35,
+  };
   // 1.5 is the maximum perspective scale (`3 / (3 + z)` with z → -1), so
   // `vw - 1.5 * R - margin` keeps the nearest vertices inside the viewport.
   if (state === 'ambient') {
@@ -157,6 +170,8 @@ function stateTargets(state: SceneState): Targets {
     t.cy = vh * 0.7;
     t.fps = 30;
     t.res = 0.5;
+    t.blur = 8;
+    t.alpha = 0.35;
   } else if (state === 'portfolio') {
     t.m = 0.25;
     t.R = Math.min(vw, vh) * 0.28;
@@ -164,6 +179,8 @@ function stateTargets(state: SceneState): Targets {
     t.cy = vh * 0.45;
     t.fps = 60;
     t.res = 1;
+    t.blur = 0;
+    t.alpha = 0.5;
   } else {
     // Focus: the portfolio radius scaled up by 1.15, same centre.
     t.m = 1;
@@ -172,6 +189,8 @@ function stateTargets(state: SceneState): Targets {
     t.cy = vh * 0.45;
     t.fps = 60;
     t.res = 1;
+    t.blur = 0;
+    t.alpha = 0.9;
   }
   // Narrow viewports: lower-centred, wider, and no pointer links.
   if (vw < 640) {
@@ -187,19 +206,31 @@ function snapToTargets() {
   cur.R = targets.R;
   cur.cx = targets.cx;
   cur.cy = targets.cy;
+  cur.blur = targets.blur;
+  cur.alpha = targets.alpha;
 }
 
-/** Recompute the effective state, write it to `<html data-scene>`, resize.
- * While a handoff state switch is pending (`stateAttrDeferred`), the
- * attribute write is skipped so the CSS filter/opacity transition can run
- * from the old state to the new one (see `applySceneHandoff`). */
+/** Recompute the effective state, write it to `<html data-scene>`, resize. */
 function applyState(snap: boolean) {
   currentState = computeEffective();
-  if (!stateAttrDeferred) document.documentElement.dataset.scene = currentState;
+  document.documentElement.dataset.scene = currentState;
   targets = stateTargets(currentState);
   if (snap || reduced) snapToTargets();
   resizeCanvas();
   if (reduced) draw();
+}
+
+/** Re-sync the scene to the current page after a client-side navigation
+ * (`astro:after-swap`). The canvas and the animation loop persist, so the
+ * shape simply glides — the existing lerp in `loop()` moves `m`, `R`, `cx`
+ * and `cy` (plus `blur` and `alpha`, which `draw()` writes to the canvas
+ * inline each frame) to the new page's targets, with no snap and no CSS
+ * transition to cancel. `applyState` writes the new `data-scene` (other
+ * code may read it) while the canvas stays alive. */
+export function syncScenePage() {
+  readPageState();
+  clearFocus();
+  applyState(false);
 }
 
 function resizeCanvas() {
@@ -293,6 +324,8 @@ function loop(now: number) {
   cur.R += (targets.R - cur.R) * k;
   cur.cx += (targets.cx - cur.cx) * k;
   cur.cy += (targets.cy - cur.cy) * k;
+  cur.blur += (targets.blur - cur.blur) * k;
+  cur.alpha += (targets.alpha - cur.alpha) * k;
   draw();
 }
 
@@ -339,6 +372,13 @@ function draw() {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
+
+  // Blur/opacity are driven here, not by CSS: the persisted canvas is
+  // re-inserted during the swap, which cancels CSS transitions, so the
+  // loop's lerp is what glides them between page states.
+  canvas.style.filter =
+    cur.blur > 0.05 ? `blur(${cur.blur.toFixed(2)}px)` : 'none';
+  canvas.style.opacity = cur.alpha.toFixed(3);
 
   // Lines.
   ctx.lineWidth = 1;
@@ -449,128 +489,6 @@ function handleResize() {
   }
 }
 
-// --- cross-document handoff: save / read / apply ---------------------------------
-
-/** Write the current scene state for the next page's `initScene`, so the
- * destination can glide the shape in from here instead of snapping. */
-function saveHandoff() {
-  try {
-    sessionStorage.setItem(
-      HANDOFF_KEY,
-      JSON.stringify({
-        m: cur.m,
-        R: cur.R,
-        cx: cur.cx,
-        cy: cur.cy,
-        state: currentState,
-        vw: window.innerWidth,
-        vh: window.innerHeight,
-        t: Date.now(),
-      }),
-    );
-  } catch {}
-}
-
-/** Read and REMOVE the handoff written by the leaving page. Returns null
- * when absent, malformed, stale (the navigation did not complete), from a
- * different viewport size, or unusable (reduced motion / forced state). */
-function readHandoff(): SavedScene | null {
-  let raw: string | null = null;
-  try {
-    raw = sessionStorage.getItem(HANDOFF_KEY);
-    sessionStorage.removeItem(HANDOFF_KEY);
-  } catch {
-    return null;
-  }
-  if (!raw) return null;
-  let saved: SavedScene;
-  try {
-    saved = JSON.parse(raw) as SavedScene;
-  } catch {
-    return null;
-  }
-  if (
-    typeof saved.m !== 'number' ||
-    typeof saved.R !== 'number' ||
-    typeof saved.cx !== 'number' ||
-    typeof saved.cy !== 'number' ||
-    typeof saved.t !== 'number' ||
-    (saved.state !== 'ambient' && saved.state !== 'portfolio' && saved.state !== 'focus')
-  ) {
-    return null;
-  }
-  if (Date.now() - saved.t >= HANDOFF_MAX_AGE_MS) return null;
-  if (saved.vw !== window.innerWidth || saved.vh !== window.innerHeight) return null;
-  if (reduced || forcedState) return null;
-  return saved;
-}
-
-/** Apply a usable handoff: start the shape at the old page's values (the
- * targets stay the new page's, so the lerp in `loop()` glides it across)
- * and run the CSS filter/opacity transition from the old state to the new
- * one by showing the old `data-scene` first and switching two frames later. */
-function applySceneHandoff() {
-  const saved = readHandoff();
-  if (!saved) return;
-  handoffUsed = true;
-  if (saved.state !== currentState) {
-    document.documentElement.dataset.scene = saved.state;
-    stateAttrDeferred = true;
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        stateAttrDeferred = false;
-        document.documentElement.dataset.scene = currentState;
-      }),
-    );
-  }
-  cur.m = saved.m;
-  cur.R = saved.R;
-  cur.cx = saved.cx;
-  cur.cy = saved.cy;
-}
-
-// --- first-frame marker + debug log -----------------------------------------------
-
-/** Append this page's view-transition timings to `sessionStorage['vtlog']`
- * (last 20 entries). No-op unless the inline script in BaseLayout created
- * `window.__vtlog` (only when `localStorage.vtdebug` is set). */
-function writeVtLog() {
-  const log = window.__vtlog;
-  if (!log) return;
-  try {
-    log.firstDrawAt = Math.round(performance.now());
-    log.handoff = handoffUsed;
-    log.prerendered = prerenderedAtInit;
-    let entries: unknown[] = [];
-    try {
-      const raw = sessionStorage.getItem('vtlog');
-      if (raw) {
-        const parsed: unknown = JSON.parse(raw);
-        if (Array.isArray(parsed)) entries = parsed;
-      }
-    } catch {}
-    entries.push(log);
-    if (entries.length > 20) entries = entries.slice(entries.length - 20);
-    sessionStorage.setItem('vtlog', JSON.stringify(entries));
-  } catch {}
-}
-
-/** Called right after the FIRST `draw()` of a page: tells the BaseLayout
- * hold script that the new canvas has painted (it can release the old scene
- * snapshot) and records the debug log entry. */
-function markDrawn() {
-  window.__sceneDrawn = true;
-  const hold = window.__sceneHold;
-  if (hold) {
-    try {
-      hold.finish();
-    } catch {}
-    const log = window.__vtlog;
-    if (log) log.holdFinishedAt = Math.round(performance.now());
-  }
-  writeVtLog();
-}
-
 // --- init -------------------------------------------------------------------------------
 
 export function initScene(el: HTMLCanvasElement) {
@@ -582,59 +500,18 @@ export function initScene(el: HTMLCanvasElement) {
   ctx = context;
   geometry = buildGeometry();
 
-  baseState =
-    document.documentElement.dataset.sceneBase === 'portfolio'
-      ? 'portfolio'
-      : 'ambient';
-
-  // `?scene=ambient|portfolio|focus` forces the effective state (testing).
-  const forced = new URLSearchParams(window.location.search).get('scene');
-  if (forced === 'ambient' || forced === 'portfolio' || forced === 'focus') {
-    forcedState = forced;
-  }
-
+  readPageState();
   readColors();
   cssW = canvas.clientWidth || window.innerWidth;
   cssH = canvas.clientHeight || window.innerHeight;
   staticT = Date.now();
-  prerenderedAtInit = document.prerendering === true;
   // `applyState` snaps to targets, resizes the canvas, and (under reduced
   // motion) draws the one static frame.
   applyState(true);
-
-  if (prerenderedAtInit) {
-    // Speculation Rules prerender: the document is hidden and rAF is
-    // paused, so defer the handoff read and the first draw until the
-    // document becomes visible — the first visible frame must use the
-    // current time and the handed-over state.
-    window.addEventListener(
-      'prerenderingchange',
-      () => {
-        applySceneHandoff();
-        draw();
-        markDrawn();
-        if (!reduced) startLoop();
-      },
-      { once: true },
-    );
-  } else {
-    // Cross-document navigation handoff: start the shape at the old page's
-    // values so the lerp in `loop()` glides it to this page's targets.
-    applySceneHandoff();
-    // Draw the first frame synchronously: the view transition may end
-    // before the first rAF fires (module scripts can run after first
-    // render), and the hold script in BaseLayout keeps the old scene
-    // snapshot visible until `markDrawn()` sets `window.__sceneDrawn`.
-    draw();
-    markDrawn();
-    if (!reduced) startLoop();
-  }
-
-  // Cross-document handoff: save the scene state while leaving, so the
-  // destination page can glide the shape in from here (`pagehide` covers
-  // navigations where `pageswap` does not fire).
-  window.addEventListener('pageswap', saveHandoff);
-  window.addEventListener('pagehide', saveHandoff);
+  // Draw the first frame synchronously: the canvas is on screen right away
+  // (it persists across navigations), so nothing may flash empty.
+  draw();
+  if (!reduced) startLoop();
 
   // Focus requests from other pages, without importing this module.
   window.addEventListener('scene:focus', (event) => {
@@ -647,6 +524,13 @@ export function initScene(el: HTMLCanvasElement) {
     const detail = (event as CustomEvent<{ key?: string }>).detail;
     if (!detail || typeof detail.key !== 'string') return;
     releaseFocus(detail.key);
+  });
+  // A full focus reset without re-reading the page state (the base cannot
+  // change while the page is live): dispatched by the portfolio page when
+  // it is about to be swapped out.
+  window.addEventListener('scene:reset', () => {
+    clearFocus();
+    applyState(false);
   });
 
   window.addEventListener('pointermove', (event) => {

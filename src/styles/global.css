@@ -92,77 +92,6 @@
   --container-content: 42.5rem; /* 680px → max-w-content */
 }
 
-@view-transition {
-  navigation: auto;
-}
-
-/* Cross-document navigation: every persistent region gets its own
- * view-transition-name, and the group stacking order follows the live paint
- * order: root (page background) → scene → page (content panel) →
- * site-footer → frame → site-header. Named groups stack ABOVE the root
- * snapshot, so the scene must not share the root snapshot with the opaque
- * content panel (that ordering painted the shape on top of the page
- * content mid-transition). The old snapshots of the chrome stay visible
- * underneath the new ones until the transition ends (no animation on them,
- * no group animation), so nothing flashes blank while the next page is
- * still drawing; scene.ts additionally holds the old scene snapshot until
- * the new canvas has painted its first frame. */
-main {
-  view-transition-name: page;
-}
-
-.site-footer {
-  view-transition-name: site-footer;
-}
-
-.site-header {
-  view-transition-name: site-header;
-}
-
-.frame-rails {
-  view-transition-name: frame;
-}
-
-/* .scene already carries `view-transition-name: scene`. */
-
-/* Group order follows paint order: root (page background) → scene → page
- * (content panel) → site-footer → frame → site-header, i.e. the same
- * stacking as the live page. */
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation: none; /* background is identical on every page: swap instantly */
-}
-
-::view-transition-old(scene),
-::view-transition-new(scene),
-::view-transition-old(frame),
-::view-transition-new(frame),
-::view-transition-old(site-header),
-::view-transition-new(site-header),
-::view-transition-old(site-footer),
-::view-transition-new(site-footer) {
-  animation: none;
-}
-
-::view-transition-group(scene),
-::view-transition-group(frame),
-::view-transition-group(site-header),
-::view-transition-group(site-footer),
-::view-transition-group(page) {
-  animation-duration: 0s;
-}
-
-::view-transition-old(page),
-::view-transition-new(page) {
-  animation-duration: 150ms; /* only the content crossfades */
-}
-
-@media (prefers-reduced-motion: reduce) {
-  @view-transition {
-    navigation: none;
-  }
-}
-
 html {
   background: var(--bg);
   color: var(--fg);
@@ -220,7 +149,7 @@ body {
  * snap to 0.8px at 125% zoom, so a far-edge offset would start the line box
  * (and the cross arm that must land on it) 0.2px away — possibly rounding to
  * a different device pixel. Same applies to `.site-header::after` and
- * `.header-progress` (`top: calc(100% - 1px)`, not `bottom: 0`). */
+ * `.nav-progress` (`top: calc(100% - 1px)`, not `bottom: 0`). */
 .frame-rails::after {
   left: calc(100% - 1px);
 }
@@ -281,21 +210,29 @@ body {
 }
 
 /* ---------------------------------------------------------------------------
- * Header progress line — an accent-coloured line drawn over the header's
- * bottom rule (`.site-header::after`), driven by the script in Header.astro:
- * - Loading: a link click sets `data-loading` on <html>; the line animates
- *   from 0 to 85% while the navigation is in flight.
- * - Arrival: on the destination page the line shows at full width and fades
- *   out (`is-done` class, 300 ms).
+ * Header nav progress line — a solid accent-coloured line drawn over the
+ * header's bottom rule (`.site-header::after`), driven purely by Astro's
+ * ClientRouter lifecycle events (src/components/NavProgress.astro):
+ * - Loading: `astro:before-preparation` sets `data-loading` on <html> and
+ *   fills the line from 0 to 85% while the next page is in flight. The fill
+ *   is ONE transitioned custom property (`--progress`; duration and easing
+ *   via `--bar-dur`/`--bar-ease`), so every change interpolates from the
+ *   line's CURRENT value — a keyframe animation could not be picked up
+ *   mid-flight (a transition cannot start from an animation's value, so the
+ *   old design jumped). The router's swap is held back until the line has
+ *   visibly completed (the wrapped loader finishes it at 100% over 180 ms
+ *   and waits), so the page only switches when loading is done.
+ * - Arrival: on `astro:after-swap` the NEW header's line shows at full
+ *   width (no transition) and fades out (`is-fading`: opacity 0, 250 ms).
  * - Reading: on post pages (`html[data-reading]`) the scroll position sets
- *   `--progress` (0–1) on the header; the line scales with it. Loading and
- *   arrival states win over the reading progress.
+ *   `--progress` (0–1) instantly (`--bar-dur: 0s`); loading and arrival
+ *   states win over the reading progress.
  * Stacking inside the header (which is itself a stacking context): the line
  * sits above the dashed rule and below the nav stations (`.nav-station`,
  * z-index 2), so the nodes stay visible on top.
  * ------------------------------------------------------------------------- */
 
-.header-progress {
+.nav-progress {
   position: absolute;
   left: 0;
   right: 0;
@@ -304,50 +241,23 @@ body {
   border-top: 1px solid var(--accent);
   transform-origin: left;
   transform: scaleX(var(--progress, 0));
-  pointer-events: none;
+  transition:
+    transform var(--bar-dur, 0s) var(--bar-ease, linear),
+    opacity 250ms ease;
   z-index: 1;
+  pointer-events: none;
 }
 
-html[data-loading] .header-progress {
-  animation: header-loading 3s cubic-bezier(.1, .7, .3, 1) forwards;
-}
-
-@keyframes header-loading {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(.85);
-  }
-}
-
-/* Arrival fade: the script adds `is-done` on page load when a navigation just
- * arrived (sessionStorage flag) and removes it once the fade has run. The
- * base state is scaleX(0) (or the reading progress), so there is no visible
- * snap when the class goes away. */
-.header-progress.is-done {
-  transform: scaleX(1);
-  animation: header-arrive 300ms ease forwards;
-}
-
-@keyframes header-arrive {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-  }
+.nav-progress.is-fading {
+  opacity: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html[data-loading] .header-progress {
-    animation: none;
-    transform: scaleX(.85);
-  }
-
-  .header-progress.is-done {
-    animation: none;
-    opacity: 0;
+  .nav-progress {
+    /* The handlers set --bar-dur inline; !important beats the inline value,
+     * and the transition is off entirely (transform AND opacity). */
+    --bar-dur: 0s !important;
+    transition: none !important;
   }
 }
 
@@ -541,7 +451,7 @@ html[data-loading] .header-progress {
 }
 
 /* Header nav links as stations on the header rule. z-index 2 keeps them above
- * the dashed rule and the `.header-progress` line (z-index 1), so the nodes
+ * the dashed rule and the `.nav-progress` line (z-index 1), so the nodes
  * stay visible on top. */
 .nav-station {
   position: absolute;
@@ -783,8 +693,20 @@ details .toc-rail a {
 
 /* ---------------------------------------------------------------------------
  * Background polyhedron scene (Scene.astro): a fixed canvas behind every
- * page. The intensity per page comes from the `data-scene` attribute that
- * BaseLayout sets on <html> (ambient / portfolio / focus).
+ * page. Blur and opacity are deliberately NOT set here: the canvas
+ * persists across navigations and Astro re-inserts persisted elements
+ * during the swap, which cancels CSS transitions (the filter/opacity
+ * would jump in one frame). Instead the scene loop (src/scripts/scene.ts)
+ * lerps `blur`/`alpha` alongside the geometry and writes them to the
+ * canvas inline each frame. The `data-scene` attribute on <html>
+ * (ambient / portfolio / focus) is still written by scene.ts — other code
+ * may read it.
+ *
+ * During a view transition the frozen OLD snapshot of the canvas would
+ * show under the live one (an afterimage): the canvas carries
+ * `transition:name="scene"` (Scene.astro) and the two rules below hide the
+ * old snapshot and stop the new one from animating, so only the live
+ * canvas is visible while the transition runs.
  * ------------------------------------------------------------------------- */
 .scene {
   position: fixed;
@@ -793,25 +715,14 @@ details .toc-rail a {
   height: 100%;
   z-index: 0;
   pointer-events: none;
-  view-transition-name: scene;
-  transition:
-    filter 0.6s ease,
-    opacity 0.6s ease;
 }
 
-html[data-scene='ambient'] .scene {
-  filter: blur(8px);
-  opacity: 0.35;
+::view-transition-old(scene) {
+  display: none;
 }
 
-html[data-scene='portfolio'] .scene {
-  filter: none;
-  opacity: 0.5;
-}
-
-html[data-scene='focus'] .scene {
-  filter: none;
-  opacity: 0.9;
+::view-transition-new(scene) {
+  animation: none;
 }
 
 /* Portfolio home only: a slightly more transparent content column so the

@@ -2,13 +2,29 @@
 // Background polyhedron scene: a wireframe icosahedron that morphs into a
 // geodesic sphere, drawn behind every page (see src/scripts/scene.ts). The
 // intensity per page comes from the `data-scene` attribute on <html>.
+//
+// The canvas persists across navigations (`transition:persist`): its JS and
+// the running animation loop survive the swap, so the shape never redraws
+// from scratch — scene.ts's `syncScenePage()` (run on `astro:after-swap`)
+// just glides it to the new page's state. `transition:name` plus the
+// `::view-transition-old/new(scene)` rules in global.css keep the frozen
+// old snapshot from showing under the live canvas (an afterimage).
 ---
 
-<canvas class="scene" aria-hidden="true"></canvas>
+<canvas
+  class="scene"
+  aria-hidden="true"
+  transition:persist="scene"
+  transition:animate="none"
+  transition:name="scene"
+></canvas>
 
 <script>
-  import { initScene } from '../scripts/scene.ts';
+  import { initScene, syncScenePage } from '../scripts/scene.ts';
 
+  // The canvas persists, so this module runs once and initScene runs once;
+  // every navigation re-syncs the scene to the new page's state instead.
   const canvas = document.querySelector<HTMLCanvasElement>('canvas.scene');
   if (canvas) initScene(canvas);
+  document.addEventListener('astro:after-swap', syncScenePage);
 </script>

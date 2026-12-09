@@ -282,32 +282,17 @@ const projectItems = await Promise.all(
 </BaseLayout>
 
 <script>
-  // Reveal sections on scroll: add `is-visible` once, then stop observing.
-  const reveals = document.querySelectorAll<HTMLElement>('[data-reveal]');
+  // Portfolio interactions: reveal-on-scroll and scene focus triggers. The
+  // page DOM is swapped on every navigation, so the setup runs on each
+  // `astro:page-load` and everything it created is torn down on
+  // `astro:before-swap` — nothing leaks or doubles.
 
-  if ('IntersectionObserver' in window) {
-    const observer = new IntersectionObserver(
-      (entries, obs) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            entry.target.classList.add('is-visible');
-            obs.unobserve(entry.target);
-          }
-        }
-      },
-      { threshold: 0.1 },
-    );
-    reveals.forEach((el) => observer.observe(el));
-  } else {
-    reveals.forEach((el) => el.classList.add('is-visible'));
-  }
-
-  // --- Scene focus triggers -------------------------------------------------
-  // The background scene (src/scripts/scene.ts) listens for `scene:focus` and
-  // `scene:release` window events; passing `ms` holds the focus for that long
-  // and then releases it. Events are dispatched even under prefers-reduced-
-  // motion — the scene itself already handles reduced motion.
-
+  // --- Scene focus helpers --------------------------------------------------
+  // The background scene (src/scripts/scene.ts) listens for `scene:focus`
+  // and `scene:release` window events; passing `ms` holds the focus for that
+  // long and then releases it. Events are dispatched even under
+  // prefers-reduced-motion — the scene itself already handles reduced
+  // motion.
   const focusScene = (key: string, ms?: number) => {
     const detail = ms === undefined ? { key } : { key, ms };
     window.dispatchEvent(new CustomEvent('scene:focus', { detail }));
@@ -316,64 +301,117 @@ const projectItems = await Promise.all(
     window.dispatchEvent(new CustomEvent('scene:release', { detail: { key } }));
   };
 
-  const supportsObserver = 'IntersectionObserver' in window;
+  /** Set by setup(); run on `astro:before-swap` to undo everything. */
+  let teardown: (() => void) | null = null;
 
-  // Intro: focused while at least 35% of it is visible.
-  const intro = document.getElementById('intro');
-  if (intro && supportsObserver) {
-    const introObserver = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) focusScene('intro');
-          else releaseScene('intro');
-        }
-      },
-      { threshold: 0.35 },
+  const setup = () => {
+    const observers: IntersectionObserver[] = [];
+    const listeners: { el: Element; type: string; fn: EventListener }[] = [];
+    const supportsObserver = 'IntersectionObserver' in window;
+
+    // Reveal sections on scroll: add `is-visible` once, then stop observing.
+    const reveals = document.querySelectorAll<HTMLElement>('[data-reveal]');
+    if (supportsObserver) {
+      const revealObserver = new IntersectionObserver(
+        (entries, obs) => {
+          for (const entry of entries) {
+            if (entry.isIntersecting) {
+              entry.target.classList.add('is-visible');
+              obs.unobserve(entry.target);
+            }
+          }
+        },
+        { threshold: 0.1 },
+      );
+      reveals.forEach((el) => revealObserver.observe(el));
+      observers.push(revealObserver);
+    } else {
+      reveals.forEach((el) => el.classList.add('is-visible'));
+    }
+
+    // Intro: focused while at least 35% of it is visible.
+    const intro = document.getElementById('intro');
+    if (intro && supportsObserver) {
+      const introObserver = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (entry.isIntersecting) focusScene('intro');
+            else releaseScene('intro');
+          }
+        },
+        { threshold: 0.35 },
+      );
+      introObserver.observe(intro);
+      observers.push(introObserver);
+    }
+
+    // Section transitions: a 1.2 s focus pulse whenever a section label other
+    // than the intro one enters the band between 35% and 45% of the viewport.
+    // Labels are detected through `dataset` rather than an attribute selector
+    // so the literal attribute name never lands in the bundled script.
+    const labels = Array.from(document.querySelectorAll<HTMLElement>('main *')).filter(
+      (el) => el.dataset.sectionLabel !== undefined,
     );
-    introObserver.observe(intro);
-  }
+    if (supportsObserver) {
+      const sectionObserver = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            if (entry.target.closest('#intro')) continue;
+            focusScene('section', 1200);
+          }
+        },
+        { rootMargin: '-35% 0px -55% 0px' },
+      );
+      labels.forEach((el) => {
+        if (!el.closest('#intro')) sectionObserver.observe(el);
+      });
+      observers.push(sectionObserver);
+    }
 
-  // Section transitions: a 1.2 s focus pulse whenever a section label other
-  // than the intro one enters the band between 35% and 45% of the viewport.
-  // Labels are detected through `dataset` rather than an attribute selector
-  // so the literal attribute name never lands in the bundled script.
-  const labels = Array.from(document.querySelectorAll<HTMLElement>('main *')).filter(
-    (el) => el.dataset.sectionLabel !== undefined,
-  );
-  if (supportsObserver) {
-    const sectionObserver = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (!entry.isIntersecting) continue;
-          if (entry.target.closest('#intro')) continue;
-          focusScene('section', 1200);
-        }
-      },
-      { rootMargin: '-35% 0px -55% 0px' },
-    );
-    labels.forEach((el) => {
-      if (!el.closest('#intro')) sectionObserver.observe(el);
+    // Projects: hovering a project focuses the scene on it; leaving releases.
+    const projectAttr = 'data-project';
+    document.querySelectorAll<HTMLElement>(`[${projectAttr}]`).forEach((item) => {
+      const slug = item.getAttribute(projectAttr);
+      if (!slug) return;
+      const enter: EventListener = () => focusScene(`project:${slug}`);
+      const leave: EventListener = () => releaseScene(`project:${slug}`);
+      item.addEventListener('pointerenter', enter);
+      item.addEventListener('pointerleave', leave);
+      listeners.push(
+        { el: item, type: 'pointerenter', fn: enter },
+        { el: item, type: 'pointerleave', fn: leave },
+      );
     });
-  }
 
-  // Projects: hovering a project focuses the scene on it; leaving releases.
-  const projectAttr = 'data-project';
-  document.querySelectorAll<HTMLElement>(`[${projectAttr}]`).forEach((item) => {
-    const slug = item.getAttribute(projectAttr);
-    if (!slug) return;
-    item.addEventListener('pointerenter', () => focusScene(`project:${slug}`));
-    item.addEventListener('pointerleave', () => releaseScene(`project:${slug}`));
-  });
-
-  // Project details: an open disclosure holds a focus, closing releases it.
-  document.querySelectorAll<HTMLElement>('details').forEach((details) => {
-    const slug = details
-      .closest<HTMLElement>(`[${projectAttr}]`)
-      ?.getAttribute(projectAttr);
-    if (!slug) return;
-    details.addEventListener('toggle', () => {
-      if (details.open) focusScene(`details:${slug}`);
-      else releaseScene(`details:${slug}`);
+    // Project details: an open disclosure holds a focus, closing releases it.
+    document.querySelectorAll<HTMLElement>('details').forEach((details) => {
+      const slug = details
+        .closest<HTMLElement>(`[${projectAttr}]`)
+        ?.getAttribute(projectAttr);
+      if (!slug) return;
+      const toggle: EventListener = () => {
+        if (details.open) focusScene(`details:${slug}`);
+        else releaseScene(`details:${slug}`);
+      };
+      details.addEventListener('toggle', toggle);
+      listeners.push({ el: details, type: 'toggle', fn: toggle });
     });
+
+    teardown = () => {
+      for (const observer of observers) observer.disconnect();
+      for (const { el, type, fn } of listeners) el.removeEventListener(type, fn);
+      // The scene canvas persists across pages: drop any focus this page
+      // still holds so the next page starts from a clean state.
+      window.dispatchEvent(new CustomEvent('scene:reset'));
+    };
+  };
+
+  document.addEventListener('astro:page-load', setup);
+  document.addEventListener('astro:before-swap', () => {
+    if (!teardown) return;
+    const run = teardown;
+    teardown = null;
+    run();
   });
 </script>

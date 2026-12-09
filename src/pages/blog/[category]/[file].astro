@@ -154,16 +154,25 @@ const hasNav = Boolean(olderPost || newerPost);
 </BaseLayout>
 
 <script>
-  // Scroll-spy: mark the TOC link of the heading currently in view.
-  const tocLinks = Array.from(document.querySelectorAll<HTMLElement>('[data-toc-link]'));
-  const articleHeadings = Array.from(
-    document.querySelectorAll<HTMLElement>('article :is(h1,h2,h3)[id]'),
-  );
-  // Both the xl aside column and the mobile <details> render a rail list;
-  // each gets a progress line down to the active item's node.
-  const tocRails = Array.from(document.querySelectorAll<HTMLElement>('ul.toc-rail'));
+  // Scroll-spy: mark the TOC link of the heading currently in view. The page
+  // DOM is swapped on every navigation, so the setup runs on each
+  // `astro:page-load` and everything it created is torn down on
+  // `astro:before-swap` — nothing leaks or doubles.
 
-  if (tocLinks.length > 0 && articleHeadings.length > 0) {
+  /** Set by setup(); run on `astro:before-swap` to undo everything. */
+  let teardown: (() => void) | null = null;
+
+  const setup = () => {
+    const tocLinks = Array.from(document.querySelectorAll<HTMLElement>('[data-toc-link]'));
+    const articleHeadings = Array.from(
+      document.querySelectorAll<HTMLElement>('article :is(h1,h2,h3)[id]'),
+    );
+    // Both the xl aside column and the mobile <details> render a rail list;
+    // each gets a progress line down to the active item's node.
+    const tocRails = Array.from(document.querySelectorAll<HTMLElement>('ul.toc-rail'));
+
+    if (tocLinks.length === 0 || articleHeadings.length === 0) return;
+
     // Both the <details> list and the xl aside column render a link per
     // heading, so every matching link must be updated, not just the first
     // one.
@@ -250,13 +259,29 @@ const hasNav = Boolean(olderPost || newerPost);
     // push the active link below the nav's visible area, so the handler
     // re-runs keepActiveVisible too. rAF-throttled.
     let resizeRaf = 0;
-    window.addEventListener('resize', () => {
+    const onResize = () => {
       if (resizeRaf) return;
       resizeRaf = requestAnimationFrame(() => {
         resizeRaf = 0;
         updateTocProgress();
         keepActiveVisible();
       });
-    });
-  }
+    };
+    window.addEventListener('resize', onResize);
+
+    teardown = () => {
+      observer.disconnect();
+      window.removeEventListener('resize', onResize);
+      if (resizeRaf) cancelAnimationFrame(resizeRaf);
+      resizeRaf = 0;
+    };
+  };
+
+  document.addEventListener('astro:page-load', setup);
+  document.addEventListener('astro:before-swap', () => {
+    if (!teardown) return;
+    const run = teardown;
+    teardown = null;
+    run();
+  });
 </script>

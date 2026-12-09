@@ -1,6 +1,7 @@
 ---
 import ThemeToggle from './ThemeToggle.astro';
 import Cross from './Cross.astro';
+import NavProgress from './NavProgress.astro';
 import { normalizePath } from '../lib/path';
 
 // Normalized so `/` marks the portfolio active in the static build too,
@@ -21,6 +22,7 @@ const isActive = (href: string) => {
 
 <header
   class="site-header sticky top-0 z-50 bg-[color-mix(in_oklab,var(--bg)_85%,transparent)] backdrop-blur"
+  transition:animate="none"
 >
   <div class="relative mx-auto flex h-14 max-w-content items-center justify-between px-[var(--panel-pad)]">
     <div class="flex items-center gap-2">
@@ -51,112 +53,5 @@ const isActive = (href: string) => {
     <Cross x="right" y="bottom" />
     <Cross x="right" y="bottom" class="cross--aside" />
   </div>
-  <span class="header-progress" aria-hidden="true"></span>
+  <NavProgress />
 </header>
-
-<script>
-  // Header progress line (accent colour, over the header's bottom rule):
-  // - Loading: a link click sets `data-loading` on <html> and a sessionStorage
-  //   flag; the line animates from 0 to 85% while the navigation is in flight.
-  // - Arrival: the destination page picks up the flag, shows the line at full
-  //   width and fades it out (`is-done` class, 300 ms).
-  // - Reading: on post pages (<html data-reading>) scroll position drives
-  //   `--progress` (0–1) on the header; loading/arrival states win over it.
-  const header = document.querySelector<HTMLElement>('.site-header');
-  const progress = document.querySelector<HTMLElement>('.header-progress');
-
-  if (header && progress) {
-    const NAV_LOADING_KEY = 'nav-loading';
-
-    // --- Reading progress (post pages only) ---------------------------------
-    // Gate: post pages render `data-reading` on <html> (BaseLayout prop
-    // `reading`). Checked through `dataset` so the bundled script — which
-    // Astro inlines into every page's HTML — does not duplicate the attribute
-    // literal in the markup.
-    const isReadingPage = document.documentElement.dataset.reading !== undefined;
-
-    // While a navigation is loading or the arrival fade is running, the
-    // loading line wins: --progress is left untouched. On non-post pages the
-    // line stays invisible (no --progress is ever set).
-    const updateReadingProgress = () => {
-      if (!isReadingPage) return;
-      if (document.documentElement.hasAttribute('data-loading')) return;
-      if (progress.classList.contains('is-done')) return;
-      const scrollable = document.documentElement.scrollHeight - window.innerHeight;
-      const value =
-        scrollable > 0 ? Math.min(1, Math.max(0, window.scrollY / scrollable)) : 0;
-      header.style.setProperty('--progress', String(value));
-    };
-
-    if (isReadingPage) {
-      // rAF-throttled scroll/resize updates.
-      let raf = 0;
-      const schedule = () => {
-        if (raf) return;
-        raf = requestAnimationFrame(() => {
-          raf = 0;
-          updateReadingProgress();
-        });
-      };
-      window.addEventListener('scroll', schedule, { passive: true });
-      window.addEventListener('resize', schedule);
-      // Initial position (covers scroll restoration / hash links).
-      schedule();
-    }
-
-    // --- Loading state on navigation clicks ----------------------------------
-    document.addEventListener('click', (event) => {
-      if (event.defaultPrevented) return;
-      if (event.button !== 0) return;
-      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      const anchor = event.target instanceof Element ? event.target.closest('a') : null;
-      if (!anchor) return;
-      if (anchor.target && anchor.target !== '_self') return;
-      if (anchor.hasAttribute('download')) return;
-      let url: URL;
-      try {
-        url = new URL(anchor.href, location.href);
-      } catch {
-        return;
-      }
-      if (url.origin !== location.origin) return;
-      // Same page: a pure #hash change or the current URL itself — no
-      // navigation, so no loading state.
-      if (url.pathname === location.pathname && url.search === location.search) return;
-      document.documentElement.dataset.loading = '';
-      try {
-        sessionStorage.setItem(NAV_LOADING_KEY, '1');
-      } catch {}
-    });
-
-    // --- Arrival: full-width line, fade out ----------------------------------
-    let arrived = false;
-    try {
-      arrived = sessionStorage.getItem(NAV_LOADING_KEY) === '1';
-      if (arrived) sessionStorage.removeItem(NAV_LOADING_KEY);
-    } catch {}
-
-    if (arrived) {
-      progress.classList.add('is-done');
-      // Remove the class once the 300 ms fade has run; the base state is
-      // scaleX(0) (or the reading progress), so there is no visible snap.
-      setTimeout(() => {
-        progress.classList.remove('is-done');
-        updateReadingProgress();
-      }, 300);
-    }
-
-    // --- bfcache back/forward -------------------------------------------------
-    // A restored page may still carry the loading state from the click that
-    // left it: clear it, the fade class and the storage flag.
-    window.addEventListener('pageshow', (event) => {
-      if (!event.persisted) return;
-      document.documentElement.removeAttribute('data-loading');
-      progress.classList.remove('is-done');
-      try {
-        sessionStorage.removeItem(NAV_LOADING_KEY);
-      } catch {}
-      updateReadingProgress();
-    });
-  }
-</script>

@@ -1,5 +1,6 @@
 ---
 import '../styles/global.css';
+import { ClientRouter } from 'astro:transitions';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
 import Scene from '../components/Scene.astro';
@@ -49,60 +50,26 @@ const ogImage = /^https?:\/\//.test(image)
 <!doctype html>
 <html lang="ko" data-scene-base={scene} data-scene={scene} data-reading={reading || undefined} data-aside={aside || undefined}>
   <head>
-    <!-- Theme init: must run before any stylesheet is applied (no flash). -->
+    <!-- Theme init: must run before any stylesheet is applied (no flash).
+         The router swaps <html> attributes on navigation (dropping the `js`
+         and `dark` classes), so the class logic also re-runs after every
+         swap. The hook is registered once (`window.__themeHooked`): inline
+         scripts can re-execute on navigation, `window` is preserved. -->
     <script is:inline>
       (() => {
-        document.documentElement.classList.add('js');
-        try {
-          const s = localStorage.getItem('theme');
-          const dark = s ? s === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
-          document.documentElement.classList.toggle('dark', dark);
-        } catch {}
-        // View-transition scene hold: the new page's canvas stays empty
-        // until scene.ts runs its first frame (module scripts can run after
-        // first render; prerendered pages have rAF paused), so when the
-        // transition becomes ready and nothing has drawn yet, keep the old
-        // page's scene snapshot visible with a no-op pseudo-element
-        // animation. scene.ts calls `__sceneHold.finish()` right after its
-        // first draw (and sets `__sceneDrawn`). This runs during parse,
-        // before first render — a module script may be too late for
-        // `pagereveal`. Debug timings go to `window.__vtlog` only when
-        // `localStorage.vtdebug` is set (collected by scene.ts).
-        try {
-          if (localStorage.getItem('vtdebug')) {
-            window.__vtlog = {
-              path: location.pathname,
-              vt: false,
-              readyAt: null,
-              holdCreated: false,
-              firstDrawAt: null,
-              holdFinishedAt: null,
-              handoff: false,
-              prerendered: false,
-            };
-          }
-          addEventListener(
-            'pagereveal',
-            (e) => {
-              const log = window.__vtlog;
-              if (log) log.vt = !!e.viewTransition;
-              const vt = e.viewTransition;
-              if (!vt) return;
-              vt.ready
-                .then(() => {
-                  if (log) log.readyAt = Math.round(performance.now());
-                  if (window.__sceneDrawn) return; // new canvas already painted
-                  window.__sceneHold = document.documentElement.animate(
-                    [{ opacity: 1 }, { opacity: 1 }],
-                    { duration: 600, pseudoElement: '::view-transition-old(scene)' },
-                  );
-                  if (log) log.holdCreated = true;
-                })
-                .catch(() => {});
-            },
-            { once: true },
-          );
-        } catch {}
+        const applyThemeClass = () => {
+          document.documentElement.classList.add('js');
+          try {
+            const s = localStorage.getItem('theme');
+            const dark = s ? s === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+            document.documentElement.classList.toggle('dark', dark);
+          } catch {}
+        };
+        applyThemeClass();
+        if (!window.__themeHooked) {
+          window.__themeHooked = true;
+          document.addEventListener('astro:after-swap', applyThemeClass);
+        }
       })();
     </script>
     <meta charset="utf-8" />
@@ -142,13 +109,22 @@ const ogImage = /^https?:\/\//.test(image)
       title="웅덩이"
       href="/rss.xml"
     />
+    <!-- Astro's client router: fetches the next page, swaps only after it
+         has loaded, animates with view transitions (fallback: animate). -->
+    <ClientRouter />
     <slot name="head" />
   </head>
   <body class="min-h-dvh flex flex-col bg-bg text-fg">
-    <div class="frame-rails" aria-hidden="true"><span class="frame-mid"></span></div>
+    <div
+      class="frame-rails"
+      aria-hidden="true"
+      transition:persist="frame"
+      transition:animate="none"
+    ><span class="frame-mid"></span></div>
     <Scene />
     <Header />
     <main
+      transition:animate="fade"
       class="relative z-10 flex-1 w-full max-w-content mx-auto px-[var(--panel-pad)] py-10 bg-[color:var(--panel)]"
     >
       <slot />

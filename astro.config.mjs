@@ -15,14 +15,12 @@ export default defineConfig({
   output: 'static',
   trailingSlash: 'never',
   build: { format: 'file' },
-  // The dev toolbar floats over the page and interferes with view-transition
+  // The dev toolbar floats over the page and interferes with page-transition
   // snapshots during development; not needed here.
   devToolbar: { enabled: false },
-  // Prefetch every internal link on hover; `clientPrerender` upgrades the
-  // prefetch to a full Speculation Rules prerender where supported, so the
-  // next page is ready before the click (flicker-free navigation).
+  // Prefetch every internal link on hover, so the next page is ready
+  // before the click.
   prefetch: { prefetchAll: true, defaultStrategy: 'hover' },
-  experimental: { clientPrerender: true },
   integrations: [
     expressiveCode({
       plugins: [pluginLineNumbers()],

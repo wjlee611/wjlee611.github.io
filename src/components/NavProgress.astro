@@ -1,0 +1,131 @@
+<span class="nav-progress" aria-hidden="true"></span>
+
+<script>
+  // Header loading/reading line (src/styles/global.css `.nav-progress`),
+  // driven ONLY by Astro's ClientRouter lifecycle events plus scroll/resize:
+  // no click handling, no storage. The header is swapped on every
+  // navigation, so the bar element is always re-queried from the document —
+  // never cached. The fill is ONE transitioned custom property
+  // (`--progress`; duration/easing via `--bar-dur`/`--bar-ease`), so every
+  // change interpolates from the bar's CURRENT value instead of jumping.
+  type PreparationEvent = Event & { loader: () => Promise<void> };
+
+  // Arrival guard: `astro:page-load` fires after `astro:after-swap` but
+  // BEFORE the two-rAF `is-fading` step, so a page-load (or a scroll or
+  // resize landing in that window) running updateReading() would write
+  // --progress 0 with --bar-dur 0s and cancel the arrival state before
+  // the fade can run. The after-swap handler owns the bar while
+  // `arriving` is true; it clears the flag where `is-fading` is removed
+  // and calls updateReading() once after that.
+  let arriving = false;
+
+  // --- Reading progress (post pages, <html data-reading>) --------------------
+  // Gate checked through `dataset` so the bundled script does not duplicate
+  // the attribute literal in the markup. While the bar is loading or its
+  // arrival fade is running, those states own --progress and this skips.
+  // Every write pairs --progress with --bar-dur: 0s so reading updates are
+  // instant.
+  const updateReading = () => {
+    const bar = document.querySelector<HTMLElement>('.nav-progress');
+    if (!bar) return;
+    if (arriving) return;
+    const html = document.documentElement;
+    if (html.hasAttribute('data-loading') || bar.classList.contains('is-fading')) {
+      return;
+    }
+    if (html.dataset.reading === undefined) {
+      bar.style.setProperty('--bar-dur', '0s');
+      bar.style.setProperty('--progress', '0');
+      return;
+    }
+    const scrollable = html.scrollHeight - window.innerHeight;
+    const value =
+      scrollable > 0 ? Math.min(1, Math.max(0, window.scrollY / scrollable)) : 0;
+    bar.style.setProperty('--bar-dur', '0s');
+    bar.style.setProperty('--progress', String(value));
+  };
+
+  // --- Loading: fill the bar, and hold the swap until it completed ----------
+  // `astro:before-preparation` fires before the next page is fetched: the
+  // bar snaps to 0 (no transition), a reflow makes that state computed,
+  // then it fills to .85 over 3 s — interpolating from its current value,
+  // so an interrupted bar never jumps. The loader is wrapped so the swap
+  // waits: the router awaits `event.loader` before it dispatches
+  // `astro:before-swap` / `astro:after-swap`, so finishing the bar at full
+  // width (180 ms ease-out) and holding 180 ms here really delays the swap.
+  document.addEventListener('astro:before-preparation', (event) => {
+    const e = event as PreparationEvent;
+    document.documentElement.dataset.loading = '';
+    const bar = document.querySelector<HTMLElement>('.nav-progress');
+    if (bar) {
+      bar.style.setProperty('--bar-dur', '0s');
+      bar.style.setProperty('--progress', '0');
+      bar.getBoundingClientRect(); // force a reflow so the 0 state computes
+      bar.style.setProperty('--bar-dur', '3s');
+      bar.style.setProperty('--bar-ease', 'cubic-bezier(.1, .7, .3, 1)');
+      bar.style.setProperty('--progress', '.85');
+    }
+    const load = e.loader;
+    e.loader = async () => {
+      await load();
+      // Preparation is about to complete: finish the fill at full width,
+      // easing out from whatever value the 3 s fill had reached.
+      const current = document.querySelector<HTMLElement>('.nav-progress');
+      if (current) {
+        current.style.setProperty('--bar-dur', '180ms');
+        current.style.setProperty('--bar-ease', 'ease-out');
+        current.style.setProperty('--progress', '1');
+      }
+      await new Promise((resolve) => setTimeout(resolve, 180));
+    };
+  });
+
+  // --- Arrival: the NEW header's bar shows full width and fades out ----------
+  // The <html> attribute swap already dropped `data-loading`. The new bar
+  // is created by the swap: show it full width with no transition
+  // (--bar-dur: 0s), wait two frames so the browser paints that state,
+  // then fade it out (`is-fading`: opacity 0 only, 250 ms from the base
+  // rule). 250 ms later remove the class and let updateReading() take
+  // --progress back (with --bar-dur: 0s). Opacity is NEVER set inline on
+  // the bar: an inline opacity would beat the `.is-fading` class rule
+  // (computed opacity stuck at 1, the fade never runs) — the fresh bar's
+  // base opacity is already 1; if a reset is ever needed, use
+  // bar.style.removeProperty('opacity').
+  document.addEventListener('astro:after-swap', () => {
+    arriving = true;
+    const bar = document.querySelector<HTMLElement>('.nav-progress');
+    if (!bar) {
+      updateReading();
+      return;
+    }
+    bar.style.setProperty('--bar-dur', '0s');
+    bar.style.setProperty('--progress', '1');
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        bar.classList.add('is-fading');
+        setTimeout(() => {
+          bar.classList.remove('is-fading');
+          arriving = false;
+          updateReading();
+        }, 250);
+      });
+    });
+  });
+
+  // Initial position (covers scroll restoration / hash links) and every
+  // navigation's end state.
+  document.addEventListener('astro:page-load', updateReading);
+
+  // rAF-throttled scroll/resize updates, registered once at module level
+  // (window-level listeners survive the swaps).
+  let raf = 0;
+  const schedule = () => {
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      raf = 0;
+      updateReading();
+    });
+  };
+  window.addEventListener('scroll', schedule, { passive: true });
+  window.addEventListener('resize', schedule);
+</script>

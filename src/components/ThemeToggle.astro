@@ -62,11 +62,17 @@
     window.dispatchEvent(new CustomEvent('themechange', { detail: dark ? 'dark' : 'light' }));
   };
 
-  document.querySelectorAll('[data-theme-toggle]').forEach((button) => {
-    button.addEventListener('click', () => {
-      applyTheme(!root.classList.contains('dark'), true);
+  // The toggle button is swapped on every navigation, so bind it on each
+  // `astro:page-load`; the OS-preference listener below is registered once
+  // at module level (window-level, survives the swaps).
+  const setup = () => {
+    document.querySelectorAll('[data-theme-toggle]').forEach((button) => {
+      button.addEventListener('click', () => {
+        applyTheme(!root.classList.contains('dark'), true);
+      });
     });
-  });
+  };
+  document.addEventListener('astro:page-load', setup);
 
   // Follow the OS preference while the user has not chosen a theme manually.
   const media = window.matchMedia('(prefers-color-scheme: dark)');
