@@ -753,46 +753,42 @@ details .toc-rail a {
 }
 
 /* ---------------------------------------------------------------------------
- * Portfolio home (P3b): the dome, the index rail, the summary dock and the
- * full-screen detail sheet. The persisted canvas (scene.ts) draws the sphere
- * as a dome — only the part above the horizon line (`--pf-horizon` of main)
- * is drawn and interactive (`scene:stage { cx, cy, R, horizon, front }`);
- * the page supplies four parts around it: the STAGE (the dome's geometry
- * source), the INDEX (a vertical quick-access rail, around the screen
- * middle), the DOCK (one summary card per node below the horizon; its
- * SectionLabel dot is the anchor of the scene's accent line) and the SHEET
- * (the full detail of the selected node — a full-screen overlay that slides
- * up). The same structure at every width; without JS the page falls back to
- * normal flow: the index as a plain list, no cards, every detail article
- * stacked. Scoped to `html[data-scene-base='portfolio']`; everything that
- * hides / positions / fixes is additionally under `.js`.
+ * Portfolio home (P4): the hanging sphere, the index rail, the summary dock
+ * and the full-screen detail sheet. The persisted canvas (scene.ts) draws
+ * the sphere with its centre ON the top edge of main — the upper half
+ * overflows above the page area (behind/under the header), the lower half
+ * is what shows (`scene:stage { cx, cy, R, horizon, ceiling, front }`);
+ * the page supplies three parts around it: the STAGE (the sphere's geometry
+ * source, the area above the dock), the INDEX (a vertical quick-access
+ * rail, centred in the area above the dock) and the DOCK (one summary card
+ * per node, glued to the bottom of main — its SectionLabel dot is the
+ * anchor of the scene's accent line) plus the SHEET (the full detail of
+ * the selected node — a full-screen overlay that slides up). The same
+ * structure at every width; without JS the page falls back to normal flow:
+ * the index as a plain list, no cards, every detail article stacked. Scoped
+ * to `html[data-scene-base='portfolio']`; everything that hides / positions
+ * / fixes is additionally under `.js`.
  * ------------------------------------------------------------------------- */
 
 /* The sphere shows through: main carries no background of its own, and
  * pointer events pass through it to the canvas (which takes events while
  * `scene:interactive` is on). The rail, the dock and the sheet re-enable
- * events for themselves and their content (pointer-events is inherited). */
+ * events for themselves and their content (pointer-events is inherited).
+ * `--pf-dock-h` is the dock's height — the page script reads it (via the
+ * dock's box) at every stage publish, so the sphere's size follows the
+ * dock without a second source of truth. */
 html[data-scene-base='portfolio'] main {
-  --pf-horizon: 58%;
+  --pf-dock-h: clamp(11rem, 28vh, 14.5rem);
   background: transparent;
   pointer-events: none;
 }
 
-@media (width < 40rem) {
-  /* Narrow screens: the dome is small and ~140px of empty space sat above
-   * it — raise the horizon so the dome fills more of the viewport. (The
-   * page script reads --pf-horizon live at every stage publish, so the
-   * dome geometry follows.) */
-  html[data-scene-base='portfolio'] main {
-    --pf-horizon: 54%;
-  }
-}
-
-/* The full-bleed horizon (width: 100vw, offset to the viewport's edges)
- * must not create horizontal page overflow: clip it at the body edge.
- * `clip`, not `hidden` — the axis stays unscrollable even programmatically
- * — and overflow-y stays `visible` (clip is the one value that may pair
- * with visible without turning it into auto), so the page still scrolls
+/* The index rail can hang past the viewport's left edge into the gutter
+ * (>= 80rem, positioned off the column), so the page must not gain a
+ * horizontal scrollbar from it: clip at the body edge. `clip`, not
+ * `hidden` — the axis stays unscrollable even programmatically — and
+ * overflow-y stays `visible` (clip is the one value that may pair with
+ * visible without turning it into auto), so the page still scrolls
  * vertically down to the footer. */
 html[data-scene-base='portfolio'] body {
   overflow-x: clip;
@@ -809,29 +805,13 @@ html[data-scene-base='portfolio'] .pf-stage {
   pointer-events: none;
 }
 
-/* The horizon's + crosses sit on the column rails (main's edges) at the
- * horizon's height: the cross box's top is the line's pixel row minus the
- * 4px arm inset, so the arm lands exactly on the line. (Hidden without JS —
- * the horizon it belongs to is hidden there.) */
-html[data-scene-base='portfolio'].js .cross--pf-horizon {
-  top: calc(var(--pf-horizon) - 5px);
-}
-
-html[data-scene-base='portfolio']:not(.js) .cross--pf-horizon {
-  display: none;
-}
-
 /* --- no-JS fallback: normal flow ------------------------------------------
- * Without JS there is no dome interaction and no sheet: the dock (summary
- * cards) is hidden, the stage and the horizon reserve no space, the index
- * is a plain list, and the sheet becomes an ordinary block — its back bar
+ * Without JS there is no sphere interaction and no sheet: the dock (summary
+ * cards) is hidden, the stage reserves no space, the index is a plain list,
+ * and the sheet becomes an ordinary block — its back bar
  * is overlay chrome — so every detail article stacks in the column and the
  * index links scroll to them. */
 html[data-scene-base='portfolio'] .pf-stage {
-  display: none;
-}
-
-html[data-scene-base='portfolio'] .pf-horizon {
   display: none;
 }
 
@@ -897,10 +877,10 @@ html[data-scene-base='portfolio'] .pf-index-link[aria-current='true'] > .node {
   border-color: var(--accent);
 }
 
-/* --- with JS: the dome layout ----------------------------------------------
- * main is the viewport-high stage area; the rail, the horizon, the dock and
- * the sheet are positioned inside it (the sheet is fixed and covers the
- * whole viewport regardless). */
+/* --- with JS: the hanging-sphere layout ------------------------------------
+ * main is the viewport-high stage area; the rail, the dock and the sheet
+ * are positioned inside it (the sheet is fixed and covers the whole
+ * viewport regardless). */
 html[data-scene-base='portfolio'].js main {
   /* `flex: none` is needed for the explicit height to win: <main> carries
    * Tailwind's `flex-1` (flex: 1 1 0%), and with a 0% basis the height
@@ -914,63 +894,49 @@ html[data-scene-base='portfolio'].js main {
   padding: 0;
   position: relative;
   /* NOT hidden: at >= 80rem the index rail hangs off the frame in the left
-   * gutter and would be clipped. The full-bleed horizon's 100vw overhang
-   * is kept off the page by `body { overflow-x: clip }` instead (above). */
+   * gutter and would be clipped. The rail's gutter overhang is kept off
+   * the page by `body { overflow-x: clip }` instead (above). */
   overflow: visible;
   z-index: auto;
 }
 
+/* The stage: the whole area above the dock — the sphere's centre sits on
+ * main's TOP edge (cy = m.top, published by the page script), so the upper
+ * half overflows above this block (behind the header / off-screen) and the
+ * lower half fills it down to the dock. */
 html[data-scene-base='portfolio'].js .pf-stage {
   display: block;
   position: absolute;
   left: 0;
   right: 0;
   top: 0;
-  height: var(--pf-horizon);
-}
-
-html[data-scene-base='portfolio'].js .pf-horizon {
-  display: block;
-  position: absolute;
-  top: calc(var(--pf-horizon) - 1px);
-  /* Full viewport width even though main is the centred content column:
-   * half of main's width minus half the viewport puts the line's left edge
-   * on the viewport's left edge. (`body { overflow-x: clip }` keeps the
-   * 100vw box from creating horizontal page overflow — the line reads
-   * edge-to-edge between the two crosses on the frame rails.) */
-  left: calc(50% - 50vw);
-  width: 100vw;
+  bottom: var(--pf-dock-h);
 }
 
 /* The index: a vertical quick-access rail of fixed height, scrolled by the
- * page script to keep the selection centred. */
+ * page script to keep the selection centred. Vertically centred in the
+ * area above the dock at every width (100% resolves against main — the
+ * rail is absolutely positioned against it, --pf-dock-h is main's token). */
 html[data-scene-base='portfolio'].js .pf-index {
   position: absolute;
   --pf-index-h: min(38vh, 20rem);
   height: var(--pf-index-h);
+  top: calc((100% - var(--pf-dock-h)) / 2 - var(--pf-index-h) / 2);
 }
 
 @media (width < 80rem) {
-  /* The rail sits over the dome's left side, just above the horizon —
-   * inset by the column padding so it does not touch the viewport edge. */
+  /* The rail sits over the sphere's left side — inset by the column
+   * padding, shifted left by the list's 0.75rem left padding so the item
+   * text lands exactly where it did before the wrapper, and widened by
+   * 2rem so the background's fades have room and the scroll container
+   * does not clip them. */
   html[data-scene-base='portfolio'].js .pf-index {
-    left: var(--panel-pad);
-    width: clamp(6.5rem, 30vw, 10rem);
-    top: max(0.75rem, calc(var(--pf-horizon) - 1rem - var(--pf-index-h)));
-  }
-
-  /* The readability gradient over the sphere's lines lives on the SCROLL
-   * container, so the container's vertical mask fades it too (on .pf-index
-   * the mask did not reach it and the gradient showed hard top/bottom
-   * edges). */
-  html[data-scene-base='portfolio'].js .pf-index-scroll {
-    background: linear-gradient(to right, var(--bg) 55%, transparent);
+    left: calc(var(--panel-pad) - 0.75rem);
+    width: calc(clamp(6.5rem, 30vw, 10rem) + 2rem);
   }
 }
 
 html[data-scene-base='portfolio'].js .pf-index-scroll {
-  /* position: relative makes the links' offsetParent the scroll container,
-   * which is what the page script's centring formula (offsetTop) needs. */
   position: relative;
   height: 100%;
   overflow-y: auto;
@@ -989,12 +955,51 @@ html[data-scene-base='portfolio'].js .pf-index-scroll {
     transparent
   );
   /* Half a rail-height of padding top and bottom (minus half a row), so
-   * the first and last entries can reach the vertical centre. */
+   * the first and last entries can reach the vertical centre. The spacers
+   * stay background-free: the readability background moved to
+   * .pf-index-list (below), which only covers the items themselves. */
   padding-block: calc(var(--pf-index-h) / 2 - 0.875rem);
 }
 
 html[data-scene-base='portfolio'].js .pf-index-scroll::-webkit-scrollbar {
   display: none;
+}
+
+/* The list wrapper carries the readability background (moved off the
+ * scroll container, so the empty padding-block spacers at the very top /
+ * bottom of the scroll range have NO background — only the part where the
+ * items are). `isolation: isolate` keeps the z-index: -1 ::before behind
+ * the list's content but inside the list's own stacking context. The
+ * background fades out on all four sides: two composited masks (horizontal
+ * + vertical), each fade landing exactly on the wrapper's padding. */
+html[data-scene-base='portfolio'].js .pf-index-list {
+  position: relative;
+  isolation: isolate;
+  padding: 0.75rem 1.25rem 0.75rem 0.75rem;
+}
+
+html[data-scene-base='portfolio'].js .pf-index-list::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--bg);
+  mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 0.75rem,
+      #000 calc(100% - 1.25rem),
+      transparent
+    ),
+    linear-gradient(
+      to bottom,
+      transparent,
+      #000 0.75rem,
+      #000 calc(100% - 0.75rem),
+      transparent
+    );
+  mask-composite: intersect;
+  -webkit-mask-composite: source-in;
 }
 
 /* Group labels: small label-mono, breathing room above each group but the
@@ -1010,26 +1015,33 @@ html[data-scene-base='portfolio'].js .pf-index-group:first-child {
 
 @media (width >= 80rem) {
   /* The rail hangs off the frame in the left gutter, vertically centred
-   * on the screen. */
+   * on the area above the dock. The right offset is the old 2rem gutter
+   * gap plus the 0.75rem the rail moved left by (the list's left
+   * padding), so the item text stays exactly where it was; the rail is
+   * widened by 2rem so the background fades are not clipped by the scroll
+   * container. */
   html[data-scene-base='portfolio'].js .pf-index {
-    right: calc(100% + 2rem);
-    width: 12rem;
-    top: calc(50% - var(--pf-index-h) / 2);
+    right: calc(100% + 2.75rem);
+    width: calc(12rem + 2rem);
   }
 }
 
-/* --- dock: the summary cards below the horizon ------------------------------
- * The dock spans the whole content column (main IS the column); with JS
- * only the active card shows. */
+/* --- dock: the summary cards glued to the bottom ----------------------------
+ * The dock spans the whole content column (main IS the column), sits at
+ * the very bottom of main (bottom: 0 — the card touches the viewport
+ * bottom edge) and is exactly --pf-dock-h tall (the page script sizes the
+ * sphere against that box, never against the active card's height). With
+ * JS only the active card shows; flex-end justification keeps it glued to
+ * the bottom edge. */
 html[data-scene-base='portfolio'].js .pf-dock {
   position: absolute;
-  top: calc(var(--pf-horizon) + 1.25rem);
-  bottom: 1.25rem;
+  bottom: 0;
   left: 0;
   right: 0;
+  height: var(--pf-dock-h);
   display: flex;
   flex-direction: column;
-  justify-content: flex-start;
+  justify-content: flex-end;
 }
 
 @media (width < 80rem) {
@@ -1042,6 +1054,9 @@ html[data-scene-base='portfolio'].js .pf-dock {
   }
 }
 
+/* The card: glued to the bottom — no bottom border, the bottom padding
+ * absorbs the safe-area inset, and it never grows past the dock's height
+ * (the summary clamp stays three lines). */
 html[data-scene-base='portfolio'].js .pf-card {
   display: none;
   position: relative;
@@ -1049,7 +1064,9 @@ html[data-scene-base='portfolio'].js .pf-card {
   overflow: hidden;
   background: var(--bg);
   border: 1px solid var(--line);
+  border-bottom: 0;
   padding: 1.25rem;
+  padding-bottom: calc(1.25rem + env(safe-area-inset-bottom));
 }
 
 html[data-scene-base='portfolio'].js .pf-card.is-active {

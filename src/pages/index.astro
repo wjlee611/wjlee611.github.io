@@ -1,7 +1,6 @@
 ﻿---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import SectionLabel from '../components/SectionLabel.astro';
-import Cross from '../components/Cross.astro';
 import { getCollection, render } from 'astro:content';
 import { contributes } from '../data/contributes';
 import { history } from '../data/history';
@@ -57,7 +56,7 @@ const stackSlot = (index: number): string => `lower:${index + 2}`;
 // Active projects: NOW links to them.
 const activeProjects = projectItems.filter(({ project }) => project.data.active);
 
-// --- Summary cards (the dock under the horizon) -------------------------------
+// --- Summary cards (the dock glued to the bottom of main) --------------------
 // One card per node: label (SectionLabel), title, meta and a short summary.
 // All text comes from the existing data — nothing is invented:
 //   me       greeting + the first sentence about 광운대학교 소프트웨어학부
@@ -236,46 +235,47 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
 
 <BaseLayout title="웅덩이" scene="portfolio">
   <div class="pf">
-    <!-- The dome area: the persisted canvas draws the sphere above the
-         horizon (scene:stage). This block reserves the space and marks the
-         dome's geometry; pointer events pass through to the canvas. -->
+    <!-- The sphere area: the persisted canvas hangs the sphere from main's
+         TOP edge (scene:stage) — its upper half overflows above the page
+         area (behind/under the header), the lower half shows. This block
+         reserves the space between main's top edge and the dock; pointer
+         events pass through to the canvas. -->
     <div class="pf-stage" aria-hidden="true"></div>
-
-    <!-- The horizon: a full-viewport layout dash cutting the dome (its
-         height is --pf-horizon of main). Two + crosses mark where it meets
-         the column rails (>= 40rem, like Divider.astro). -->
-    <span class="pf-horizon dash-x dash-x--frame" aria-hidden="true"></span>
-    <Cross x="left" y="top" class="cross--pf-horizon" />
-    <Cross x="right" y="top" class="cross--pf-horizon" />
 
     <!-- Index: the vertical quick-access rail — per group a label + one
          link per node, scrolled by the page script to keep the selection
-         centred. Without JS it is a plain list in the column. -->
+         centred. The groups sit inside .pf-index-list, which carries the
+         background (fading out on all four sides) — the scroll container's
+         own padding spacers stay background-free. Without JS it is a plain
+         list in the column. -->
     <nav class="pf-index" aria-label="포트폴리오 목차">
       <div class="pf-index-scroll">
-        {
-          groups.map((group) => (
-            <>
-              <p class="label-mono pf-index-group">{group.label}</p>
-              <ul>
-                {group.nodes.map((node) => (
-                  <li>
-                    <a class="pf-index-link" href={`#${node.id}`} data-node={node.id}>
-                      <span class="node" aria-hidden="true"></span>
-                      <span>{node.title}</span>
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </>
-          ))
-        }
+        <div class="pf-index-list">
+          {
+            groups.map((group) => (
+              <>
+                <p class="label-mono pf-index-group">{group.label}</p>
+                <ul>
+                  {group.nodes.map((node) => (
+                    <li>
+                      <a class="pf-index-link" href={`#${node.id}`} data-node={node.id}>
+                        <span class="node" aria-hidden="true"></span>
+                        <span>{node.title}</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ))
+          }
+        </div>
       </div>
     </nav>
 
-    <!-- Dock: one summary card per node (below the horizon). With JS only
-         the selected card shows; its SectionLabel dot is the anchor of the
-         scene's accent line. Without JS the dock is hidden entirely. -->
+    <!-- Dock: one summary card per node, glued to the bottom edge of main
+         (height --pf-dock-h). With JS only the selected card shows; its
+         SectionLabel dot is the anchor of the scene's accent line. Without
+         JS the dock is hidden entirely. -->
     <section class="pf-dock" aria-live="polite">
       {
         groups.map((group) =>
@@ -732,15 +732,17 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
 </BaseLayout>
 
 <script>
-  // Portfolio page script (P3b): the dome page — the sphere is drawn above
-  // a horizon line; around it sit an index rail, a dock of summary cards
-  // and a full-screen detail sheet. Runs on `astro:page-load` only while
-  // `.pf` exists and cleans everything up on `astro:before-swap` (the DOM
-  // is swapped on every ClientRouter navigation).
+  // Portfolio page script (P4): the hanging-sphere page — the sphere's
+  // centre sits on main's top edge (its upper half overflows above the
+  // page area, behind the header); around it sit an index rail, a dock of
+  // summary cards glued to the bottom and a full-screen detail sheet. Runs
+  // on `astro:page-load` only while `.pf` exists and cleans everything up
+  // on `astro:before-swap` (the DOM is swapped on every ClientRouter
+  // navigation).
   //
   // The scene (src/scripts/scene.ts) owns the canvas; this script only
   // publishes the node set (scene:nodes), drives selection (scene:select),
-  // highlights (scene:highlight), the dome placement (scene:stage), the
+  // highlights (scene:highlight), the sphere placement (scene:stage), the
   // anchor point (scene:anchor) and the interactivity gate
   // (scene:interactive), and reacts to scene:hover / scene:pick.
 
@@ -804,6 +806,9 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
     if (!pf) return;
     const main = pf.closest('main');
     const indexScroll = pf.querySelector<HTMLElement>('.pf-index-scroll');
+    // The dock: the page script measures its height (constant — the CSS
+    // token --pf-dock-h) to size the sphere against it.
+    const dock = pf.querySelector<HTMLElement>('.pf-dock');
     // The sheet lives OUTSIDE .pf (BaseLayout's `overlay` slot, a sibling
     // after <main> — see the markup comment), so its lookups are document
     // scoped. There is exactly one of each on this page.
@@ -811,20 +816,19 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
     const sheetBody = document.querySelector<HTMLElement>('.pf-sheet-body');
     const sheetTitle = document.querySelector<HTMLElement>('#pf-sheet-title');
     const backBtn = document.querySelector<HTMLElement>('.pf-back');
-    if (!main || !indexScroll || !sheet || !sheetBody || !sheetTitle || !backBtn) {
+    if (
+      !main ||
+      !indexScroll ||
+      !dock ||
+      !sheet ||
+      !sheetBody ||
+      !sheetTitle ||
+      !backBtn
+    ) {
       return;
     }
     // Motion preference, read live at sync/select time.
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    // The horizon ratio comes from CSS (--pf-horizon on main, a percentage —
-    // 58%, or 54% below 40rem); read live at every stage publish so a resize
-    // across the breakpoint picks up the new value. The fallback matches the
-    // stylesheet's 58%.
-    const horizonRatio = () => {
-      const v = getComputedStyle(main).getPropertyValue('--pf-horizon').trim();
-      const n = parseFloat(v);
-      return v.endsWith('%') && Number.isFinite(n) ? n / 100 : 0.58;
-    };
 
     const cards = Array.from(pf.querySelectorAll<HTMLElement>('article.pf-card'));
     const details = Array.from(sheet.querySelectorAll<HTMLElement>('article.pf-detail'));
@@ -900,33 +904,47 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
     const sheetIsOpen = () => sheet.classList.contains('is-open');
 
     // --- stage placement (synchronous) ------------------------------------------
-    // The dome: the sphere's centre sits ON the horizon line (cy = h), so
-    // only the part above it is drawn and interactive; R is capped by the
-    // dome's height (0.86 × it) and by the viewport width (0.75 × — 0.95 ×
+    // The hanging sphere: its centre sits ON the top edge of main (cy = m.top),
+    // so the upper half overflows above the page area (behind/under the
+    // header, off-screen) and the visible lower half fills the area above
+    // the dock. R is capped by the free vertical space above the dock
+    // (÷ 1.06 — the perspective silhouette factor, so even the lowest point
+    // stays above the dock) and by the viewport width (0.75 × — 0.95 ×
     // below 640px, where the narrower viewport would otherwise leave the
-    // dome tiny). Focused vertices rotate towards `front` — [0, -0.5,
-    // -0.866], 30° above the horizon — so the selection lands above the line.
+    // sphere tiny). The dock height is measured from its box — constant
+    // via the --pf-dock-h token, NEVER the active card's height, so the
+    // sphere does not resize when the selection changes.
+    //
+    // `horizon` is the safety clip at the dock's top edge (nothing draws
+    // behind the cards); `ceiling` hides the upper half behind the header
+    // (the engine skips labels/hit-tests above it and ignores presses
+    // there — the drawing itself is NOT clipped). Focused vertices rotate
+    // towards `front` — [0, 0.5, -0.866], slightly below the centre (screen
+    // +y is down) — so the selection lands in the visible LOWER half.
     //
     // Published SYNCHRONOUSLY at setup, BEFORE the first `scene:select`:
     // the engine focuses a selection against the front carried by the latest
     // `scene:stage`, so a stage that arrives only later (the throttled sync)
     // would leave the first selection facing the default front [0, 0, -1]
-    // instead of the dome's.
+    // instead of this page's.
     const publishStage = () => {
       const m = main.getBoundingClientRect();
-      const h = m.top + m.height * horizonRatio();
+      const dockH = dock.getBoundingClientRect().height;
+      const top = m.top;
+      const bottomFree = m.bottom - dockH - 24;
       const R = Math.min(
-        0.86 * (h - m.top),
+        (bottomFree - top) / 1.06,
         (window.innerWidth < 640 ? 0.95 : 0.75) * window.innerWidth,
       );
       window.dispatchEvent(
         new CustomEvent('scene:stage', {
           detail: {
             cx: window.innerWidth / 2,
-            cy: h,
+            cy: top,
             R,
-            horizon: h,
-            front: [0, -0.5, -0.866],
+            horizon: m.bottom - dockH,
+            ceiling: top,
+            front: [0, 0.5, -0.866],
           },
         }),
       );
@@ -1006,14 +1024,19 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
     // Keeps the selected entry centred in the vertical index rail. Runs on
     // selection change (smooth, unless reduced motion), on initial load and
     // on resize ('auto'). Manual scrollTo on the rail only — scrollIntoView
-    // would scroll the page as well. offsetTop is measured from the scroll
-    // container (position: relative in CSS), so it is scroll-independent.
+    // would scroll the page as well. The link's offset is measured relative
+    // to the scroll container via the rects (offsetTop no longer works: the
+    // .pf-index-list wrapper is now the link's offsetParent); rect
+    // difference + scrollTop is scroll-independent.
     const centerIndex = (behavior: ScrollBehavior) => {
       const active = nodes.find((n) => n.card.classList.contains('is-active'));
       const link = active?.link;
       if (!link) return;
+      const linkRect = link.getBoundingClientRect();
+      const linkTop =
+        linkRect.top - indexScroll.getBoundingClientRect().top + indexScroll.scrollTop;
       indexScroll.scrollTo({
-        top: link.offsetTop - indexScroll.clientHeight / 2 + link.offsetHeight / 2,
+        top: linkTop - indexScroll.clientHeight / 2 + linkRect.height / 2,
         behavior,
       });
     };
@@ -1121,11 +1144,11 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
       closeSheet();
     };
 
-    // Publish the dome's placement SYNCHRONOUSLY, before the first select:
+    // Publish the sphere's placement SYNCHRONOUSLY, before the first select:
     // the engine focuses a selection against the front carried by the latest
-    // `scene:stage`, so the page's front ([0, -0.5, -0.866]) must already be
+    // `scene:stage`, so the page's front ([0, 0.5, -0.866]) must already be
     // set when `scene:select` fires — otherwise the first selection faces
-    // the default front [0, 0, -1] and lands at the horizon centre.
+    // the default front [0, 0, -1] and lands at the sphere's centre.
     publishStage();
 
     // Initial selection: the hash if it names a node, else `me`.
@@ -1134,8 +1157,8 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
     // Centre the active entry ('auto' — the page just loaded).
     centerIndex('auto');
     // A hash on load would make the browser jump to the detail article —
-    // which lives inside the (hidden) sheet; the dome page never needs
-    // that jump, so undo it.
+    // which lives inside the (hidden) sheet; the portfolio page never
+    // needs that jump, so undo it.
     if (location.hash !== '') window.scrollTo(0, 0);
     // Coming back from another page into a sheet entry: the history entry
     // carries `pfSheet` — select that node and open the sheet without
@@ -1337,7 +1360,7 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
     });
 
     // --- interactivity gate ----------------------------------------------------------
-    // The dome is interactive at every width and pointer type: the engine
+    // The sphere is interactive at every width and pointer type: the engine
     // handles touch itself (`touch-action: pan-y` — vertical swipes keep
     // scrolling the page, horizontal drags rotate the sphere).
     window.dispatchEvent(
@@ -1345,7 +1368,7 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
     );
 
     // --- resize / scroll sync ---------------------------------------------------------
-    // The dome geometry follows the viewport; the index rail re-centres on
+    // The sphere geometry follows the viewport; the index rail re-centres on
     // resize (the structure is the same at every width).
     on(window, 'resize', () => {
       syncStageAnchor();

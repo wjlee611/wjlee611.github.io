@@ -32,7 +32,7 @@
 //   IN  scene:highlight   { vertices: number[] }   highlighted set (clears)
 //   IN  scene:anchor      { x: number; y: number } | null
 //                         screen point (CSS px) the selection connects to
-//   IN  scene:stage       { cx, cy, R, horizon?, front? } | null
+//   IN  scene:stage       { cx, cy, R, horizon?, ceiling?, front? } | null
 //                         "dome" placement in CSS px (viewport coords):
 //                         centre (cx, cy), radius R. `horizon` (a viewport
 //                         y) clips the sphere to the part ABOVE the line:
@@ -42,14 +42,22 @@
 //                         horizon - 8, presses at/below the horizon are
 //                         ignored — while the anchor line and its node
 //                         still draw unclipped across it (they connect the
-//                         vertex to a card below the horizon). `front`
-//                         (a direction, normalised; default [0, 0, -1])
-//                         is where focused vertices are rotated to.
+//                         vertex to a card below the horizon). `ceiling`
+//                         (a viewport y) hides the sphere's upper half
+//                         behind the page header: drawing is NOT clipped
+//                         at it (the sphere simply continues behind /
+//                         off-screen), but labels and hit-tests ignore
+//                         vertices above ceiling + 8, and presses at/above
+//                         the ceiling are ignored.
+//                         `front` (a direction, normalised; default
+//                         [0, 0, -1]) is where focused vertices are
+//                         rotated to.
 //                         The legacy rect { left, top, width, height }
 //                         keeps working (detected by 'width'): centre =
 //                         left + width/2, top + height/2, R = 0.34 ×
 //                         min(width, height). null (or leaving the
-//                         portfolio page) resets stage/horizon/front.
+//                         portfolio page) resets stage/horizon/ceiling/
+//                         front.
 //   IN  scene:interactive { on: boolean }  enables pointer handling
 //   OUT scene:hover       { vertex: number | null }  hovered vertex changed
 //   OUT scene:pick        { vertex: number | null }  click on a vertex
@@ -161,8 +169,10 @@ const LABEL_Z = 0.25;
 /** Dome mode: height of the horizon fade band, px. The sphere fades in
  *  (transparent → erased) over this distance above the horizon line. */
 const HORIZON_FADE = 32;
-/** Dome mode: labels and hit-tests ignore vertices within this many px
- *  above the horizon (their dot/label would straddle the fade). */
+/** Dome mode: labels and hit-tests ignore vertices within this many px of
+ *  a stage boundary line — below the horizon (their dot/label would
+ *  straddle the fade) and, in ceiling mode, above the ceiling (the hidden
+ *  half of the sphere behind the header). */
 const HORIZON_MARGIN = 8;
 const TAU = Math.PI * 2;
 // The old time-based rotation rates, kept ONLY for the one-time initial
@@ -245,6 +255,12 @@ let stage: Stage | null = null;
  *  with a soft fade over the `HORIZON_FADE` px band ending at the line; the
  *  anchor line draws unclipped. `null` = no clip (today's behaviour). */
 let horizon: number | null = null;
+/** Ceiling mode: viewport y above which the sphere is hidden behind the
+ *  page header. Drawing is NOT clipped at it (the sphere simply continues
+ *  behind / off-screen), but labels and hit-tests ignore vertices above
+ *  (ceiling + HORIZON_MARGIN), and presses at/above it are ignored.
+ *  `null` = no ceiling. Cleared together with horizon/front. */
+let ceiling: number | null = null;
 /** Dome mode: the direction (unit vector) a focused vertex is rotated onto;
  *  `null` = the default [0, 0, -1] (straight at the viewer). */
 let frontDir: Vec3 | null = null;
@@ -474,6 +490,7 @@ function clearConstellation() {
   anchor = null;
   stage = null;
   horizon = null;
+  ceiling = null;
   frontDir = null;
   slerp = null;
   spinVelY = 0;
@@ -756,6 +773,8 @@ function drawLabels() {
     if (!p) continue;
     // Dome mode: no labels at/below the horizon fade band.
     if (horizon !== null && p.y > horizon - HORIZON_MARGIN) continue;
+    // Ceiling mode: no labels in the hidden band above the ceiling.
+    if (ceiling !== null && p.y < ceiling + HORIZON_MARGIN) continue;
     if (node.kind === 'major') {
       // Major labels only while the vertex is front-facing.
       if (p.z >= LABEL_Z) continue;
@@ -940,8 +959,10 @@ function canvasPoint(event: PointerEvent): { x: number; y: number } {
  * Nearest front-facing LABELLED vertex within the hit radius of the point;
  * unlabelled vertices are not interactive. The radius is 22 px for touch/pen
  * (the last pointer event's type), 14 px otherwise. With a horizon set,
- * vertices at/below the fade band (`y > horizon - 8`) are ignored — both
- * hover (via the loop) and pick (via pointerup) go through here.
+ * vertices at/below the fade band (`y > horizon - 8`) are ignored; with a
+ * ceiling set, vertices in the hidden band above it (`y < ceiling + 8`)
+ * are ignored — both hover (via the loop) and pick (via pointerup) go
+ * through here.
  */
 function hitTest(x: number, y: number): number | null {
   const radius =
@@ -955,6 +976,9 @@ function hitTest(x: number, y: number): number | null {
     if (!p || p.z >= FRONT_Z) continue;
     // Dome mode: vertices at/below the horizon fade band are not interactive.
     if (horizon !== null && p.y > horizon - HORIZON_MARGIN) continue;
+    // Ceiling mode: vertices in the hidden band above the ceiling are not
+    // interactive either.
+    if (ceiling !== null && p.y < ceiling + HORIZON_MARGIN) continue;
     const d = Math.hypot(p.x - x, p.y - y);
     if (d < bestDist) {
       bestDist = d;
@@ -994,6 +1018,9 @@ function onPointerDown(event: PointerEvent) {
   // Dome mode: a press at/below the horizon belongs to the page content
   // below (detail cards), not the sphere — no drag, no capture, no pick.
   if (horizon !== null && pt.y >= horizon) return;
+  // Ceiling mode: a press at/above the ceiling belongs to the page chrome
+  // above (the header), not the sphere — no drag, no capture, no pick.
+  if (ceiling !== null && pt.y <= ceiling) return;
   pointerX = pt.x;
   pointerY = pt.y;
   pointerOnCanvas = true;
@@ -1222,16 +1249,18 @@ export function initScene(el: HTMLCanvasElement) {
     // The front BEFORE this event, to tell whether it changed below.
     const prevFront = frontDir;
     if (!detail || typeof detail !== 'object') {
-      // null (or junk): default placement, no horizon, default front.
+      // null (or junk): default placement, no horizon, no ceiling,
+      // default front.
       stage = null;
       horizon = null;
+      ceiling = null;
       frontDir = null;
     } else {
       const num = (v: unknown): number | null =>
         typeof v === 'number' && Number.isFinite(v) ? v : null;
       // 'width' present → the legacy rect format { left, top, width,
-      // height }; otherwise the dome format { cx, cy, R }. `horizon` and
-      // `front` are optional in either format.
+      // height }; otherwise the dome format { cx, cy, R }. `horizon`,
+      // `ceiling` and `front` are optional in either format.
       if ('width' in detail) {
         const left = num(detail.left);
         const top = num(detail.top);
@@ -1251,6 +1280,7 @@ export function initScene(el: HTMLCanvasElement) {
             : null;
       }
       horizon = num(detail.horizon);
+      ceiling = num(detail.ceiling);
       frontDir = parseFront(detail.front);
     }
     // The new placement feeds `stateTargets`; the loop lerps cx/cy/R to it.
