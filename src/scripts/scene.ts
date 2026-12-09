@@ -32,7 +32,8 @@
 //   IN  scene:highlight   { vertices: number[] }   highlighted set (clears)
 //   IN  scene:anchor      { x: number; y: number } | null
 //                         screen point (CSS px) the selection connects to
-//   IN  scene:stage       { cx, cy, R, horizon?, ceiling?, front? } | null
+//   IN  scene:stage       { cx, cy, R, horizon?, ceiling?, front?,
+//                           reflection? } | null
 //                         "dome" placement in CSS px (viewport coords):
 //                         centre (cx, cy), radius R. `horizon` (a viewport
 //                         y) clips the sphere to the part ABOVE the line:
@@ -42,7 +43,14 @@
 //                         horizon - 8, presses at/below the horizon are
 //                         ignored — while the anchor line and its node
 //                         still draw unclipped across it (they connect the
-//                         vertex to a card below the horizon). `ceiling`
+//                         vertex to a card below the horizon). `reflection`
+//                         (boolean, default false) turns the area below the
+//                         horizon into a water surface: the band above the
+//                         line is copied mirrored below it in 3 px
+//                         horizontal strips, each shifted sideways by a
+//                         slowly drifting sine ripple (a static ripple
+//                         under reduced motion), drawn at low alpha and
+//                         faded out with depth. `ceiling`
 //                         (a viewport y) hides the sphere's upper half
 //                         behind the page header: drawing is NOT clipped
 //                         at it (the sphere simply continues behind /
@@ -57,7 +65,7 @@
 //                         left + width/2, top + height/2, R = 0.34 ×
 //                         min(width, height). null (or leaving the
 //                         portfolio page) resets stage/horizon/ceiling/
-//                         front.
+//                         front/reflection.
 //   IN  scene:interactive { on: boolean }  enables pointer handling
 //   OUT scene:hover       { vertex: number | null }  hovered vertex changed
 //   OUT scene:pick        { vertex: number | null }  click on a vertex
@@ -174,6 +182,32 @@ const HORIZON_FADE = 32;
  *  straddle the fade) and, in ceiling mode, above the ceiling (the hidden
  *  half of the sphere behind the header). */
 const HORIZON_MARGIN = 8;
+/** Water reflection (dome mode, `reflection` on): the band above the
+ *  horizon is copied mirrored below it in strips of `REFLECT_STRIP` CSS
+ *  px; the strip at depth `d` is shifted sideways by
+ *  `sin(d * REFLECT_RIPPLE_FREQ + t * REFLECT_RIPPLE_TIME) *
+ *  (REFLECT_RIPPLE_BASE + d * REFLECT_RIPPLE_GROWTH)` px; the depth fade
+ *  ends at `min(REFLECT_FADE_MAX, (cssH - horizon) * REFLECT_FADE_RATIO)`.
+ *  Nothing draws when less than `REFLECT_MIN_BELOW` px remain below the
+ *  horizon. */
+const REFLECT_STRIP = 3;
+/** Below this many px, no reflection (the water is too thin). */
+const REFLECT_MIN_BELOW = 8;
+/** Reflection alpha: dark theme slightly brighter than light. */
+const REFLECT_ALPHA_DARK = 0.22;
+const REFLECT_ALPHA_LIGHT = 0.16;
+/** Ripple phase per px of depth, rad. */
+const REFLECT_RIPPLE_FREQ = 0.09;
+/** Ripple phase per ms of clock, rad. */
+const REFLECT_RIPPLE_TIME = 0.0016;
+/** Ripple shift at the horizon, px. */
+const REFLECT_RIPPLE_BASE = 1;
+/** Extra ripple shift per px of depth, px. */
+const REFLECT_RIPPLE_GROWTH = 0.035;
+/** Depth fade end, px (capped). */
+const REFLECT_FADE_MAX = 220;
+/** Depth fade end as a fraction of the space below the horizon. */
+const REFLECT_FADE_RATIO = 0.8;
 const TAU = Math.PI * 2;
 // The old time-based rotation rates, kept ONLY for the one-time initial
 // orientation conversion (`initialQuaternion()`): the running rotation is
@@ -264,6 +298,11 @@ let ceiling: number | null = null;
 /** Dome mode: the direction (unit vector) a focused vertex is rotated onto;
  *  `null` = the default [0, 0, -1] (straight at the viewer). */
 let frontDir: Vec3 | null = null;
+/** Dome mode: draw a mirrored water-surface reflection of the band above
+ *  the horizon into the area below it (see `drawReflection`). Set through
+ *  `scene:stage`'s `reflection` option; cleared with the other stage
+ *  options. `false` = no reflection (today's behaviour). */
+let reflection = false;
 let interactive = false;
 
 // --- pointer -----------------------------------------------------------------
@@ -492,6 +531,7 @@ function clearConstellation() {
   horizon = null;
   ceiling = null;
   frontDir = null;
+  reflection = false;
   slerp = null;
   spinVelY = 0;
   spinVelX = 0;
@@ -804,6 +844,78 @@ function drawLabels() {
   }
 }
 
+/** Water-surface reflection (dome mode, `reflection` on): copy the band
+ *  above the horizon, mirrored vertically about the line, into the area
+ *  below it. The copy runs strip by strip — `REFLECT_STRIP` CSS px tall —
+ *  through `drawImage(canvas, …)` (the canvas onto itself): the strip at
+ *  depth `d` below the horizon samples the mirrored rows at depth `d`
+ *  above it and is shifted sideways by
+ *  `sin(d * 0.09 + t * 0.0016) * (1 + d * 0.035)` px (t =
+ *  `performance.now()`; under reduced motion t = 0, a static ripple). The
+ *  reflection draws at low alpha (0.22 dark / 0.16 light — decided from the
+ *  `.dark` class on `<html>`) and is faded out with depth by a
+ *  `destination-out` gradient.
+ *
+ *  Mirroring needs a flip, and `drawImage` cannot flip without a transform
+ *  (negative source/destination sizes do NOT mirror — the spec processes
+ *  the pixels in the original direction), so during the copy the transform
+ *  is set to the device-pixel mirror about the horizon, `setTransform(1, 0,
+ *  0, -1, 0, 2 * horizon * scale)`, with BOTH drawImage rectangles in
+ *  canvas (device) pixels: the destination rect is given at the source
+ *  rect's position and renders flipped below the line. The scene's `scale`
+ *  transform is restored before returning. Only the band
+ *  `[horizon - (cssH - horizon), horizon]` (clamped to ≥ 0) is mirrored;
+ *  nothing draws when less than `REFLECT_MIN_BELOW` px remain below the
+ *  horizon. The source band is the region above the horizon, which this
+ *  step never writes to, so the self-copy is safe. */
+function drawReflection() {
+  if (!ctx || !canvas || horizon === null) return;
+  const below = cssH - horizon;
+  if (below < REFLECT_MIN_BELOW) return;
+  // Band above the horizon to mirror, clamped to the canvas top.
+  const bandH = Math.min(below, Math.max(0, horizon));
+  if (bandH <= 0) return;
+  // The depth fade ends here; strips past it would be fully erased anyway
+  // (≤ ceil(220 / 3) = 74 drawImage calls at any viewport height).
+  const fadeEnd = Math.min(REFLECT_FADE_MAX, below * REFLECT_FADE_RATIO);
+  const stripCount = Math.ceil(Math.min(bandH, fadeEnd) / REFLECT_STRIP);
+  const t = reduced ? 0 : performance.now();
+  ctx.globalAlpha = document.documentElement.classList.contains('dark')
+    ? REFLECT_ALPHA_DARK
+    : REFLECT_ALPHA_LIGHT;
+  // Device-pixel mirror about the horizon: user (x, y) → device (x,
+  // 2 * horizon * scale - y).
+  ctx.setTransform(1, 0, 0, -1, 0, 2 * horizon * scale);
+  for (let k = 0; k < stripCount; k++) {
+    const d0 = k * REFLECT_STRIP;
+    const d1 = Math.min(d0 + REFLECT_STRIP, bandH);
+    // Depth of the strip's middle, used for the ripple phase and shift.
+    const d = (d0 + d1) / 2;
+    const shift =
+      Math.sin(d * REFLECT_RIPPLE_FREQ + t * REFLECT_RIPPLE_TIME) *
+      (REFLECT_RIPPLE_BASE + d * REFLECT_RIPPLE_GROWTH);
+    const sy = (horizon - d1) * scale;
+    const sh = (d1 - d0) * scale;
+    // Source: the strip's rows above the horizon (canvas px). Destination:
+    // the same rect, shifted sideways — under the mirror transform it
+    // renders flipped at depth [d0, d1] below the line.
+    ctx.drawImage(canvas, 0, sy, cssW * scale, sh, shift * scale, sy, cssW * scale, sh);
+  }
+  // Restore the scene transform, then fade the reflection out with depth:
+  // destination-out from transparent at the horizon to fully erased at
+  // horizon + fadeEnd. Coordinates are CSS px; the transform carries
+  // `scale` again.
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'destination-out';
+  const fade = ctx.createLinearGradient(0, horizon, 0, horizon + fadeEnd);
+  fade.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  fade.addColorStop(1, 'rgba(0, 0, 0, 1)');
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, horizon, cssW, fadeEnd);
+  ctx.globalCompositeOperation = 'source-over';
+}
+
 function draw() {
   if (!ctx || !geometry || !canvas) return;
   // Rotate by the orientation quaternion, then perspective-project.
@@ -874,8 +986,10 @@ function draw() {
   // anchor line draws after the horizon fade — see below.)
   if (selected !== null) drawVertexRing(selected, 7, 0.35);
 
-  // Labels.
-  drawLabels();
+  // Labels: in dome mode they draw AFTER the horizon erase and the water
+  // reflection (see below) — they stay crisp over the fade band and sit
+  // above the water — so here they only draw when there is no horizon.
+  if (horizon === null) drawLabels();
 
   // Pulses: a dot travels along a random line every 1.6–3 s.
   if (!reduced) {
@@ -910,6 +1024,9 @@ function draw() {
   // opaque at `horizon` (the gradient pads opaque below the end stop) — so
   // the sphere fades softly into the line and nothing shows under it.
   // Coordinates are CSS px; the active transform carries `scale`.
+  //
+  // Dome-mode draw order: sphere (lines, points, rings, pulses) → horizon
+  // erase → water reflection (when `reflection`) → labels → anchor.
   if (horizon !== null) {
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'destination-out';
@@ -919,6 +1036,13 @@ function draw() {
     ctx.fillStyle = fade;
     ctx.fillRect(0, horizon - HORIZON_FADE, cssW, cssH - horizon + HORIZON_FADE);
     ctx.globalCompositeOperation = 'source-over';
+
+    // Water reflection: the band above the horizon, mirrored below the
+    // line, rippling and fading out with depth.
+    if (reflection) drawReflection();
+
+    // Labels (dome mode): after the erase and the reflection.
+    drawLabels();
   }
 
   // Anchor line + hollow node: drawn AFTER the fade, unclipped — the line
@@ -1250,17 +1374,18 @@ export function initScene(el: HTMLCanvasElement) {
     const prevFront = frontDir;
     if (!detail || typeof detail !== 'object') {
       // null (or junk): default placement, no horizon, no ceiling,
-      // default front.
+      // default front, no reflection.
       stage = null;
       horizon = null;
       ceiling = null;
       frontDir = null;
+      reflection = false;
     } else {
       const num = (v: unknown): number | null =>
         typeof v === 'number' && Number.isFinite(v) ? v : null;
       // 'width' present → the legacy rect format { left, top, width,
       // height }; otherwise the dome format { cx, cy, R }. `horizon`,
-      // `ceiling` and `front` are optional in either format.
+      // `ceiling`, `front` and `reflection` are optional in either format.
       if ('width' in detail) {
         const left = num(detail.left);
         const top = num(detail.top);
@@ -1282,6 +1407,7 @@ export function initScene(el: HTMLCanvasElement) {
       horizon = num(detail.horizon);
       ceiling = num(detail.ceiling);
       frontDir = parseFront(detail.front);
+      reflection = detail.reflection === true;
     }
     // The new placement feeds `stateTargets`; the loop lerps cx/cy/R to it.
     applyState(false);
