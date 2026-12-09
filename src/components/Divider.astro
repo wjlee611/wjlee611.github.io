@@ -6,7 +6,9 @@ import Cross from './Cross.astro';
  * the frame rails), with `+` crosshairs where it meets the rails. The root
  * reserves the line's 1px of layout space (`h-px`) but carries NO border —
  * the line is a `.dash-x` child, because a border on the root would shift
- * the absolutely positioned crosses by 1px.
+ * the absolutely positioned crosses by 1px. The span also carries
+ * `.dash-x--frame` so the rule paints with the layout-strength
+ * `--frame-dash-h` gradient, matching the frame rails it meets.
  */
 interface Props {
   /** Replaces the default margins (`mx-[calc(-1*var(--panel-pad))] my-10`). */
@@ -17,7 +19,7 @@ const { class: className } = Astro.props;
 ---
 
 <div class={`relative h-px ${className ?? 'mx-[calc(-1*var(--panel-pad))] my-10'}`.trim()} aria-hidden="true">
-  <span class="dash-x absolute inset-x-0 top-0"></span>
+  <span class="dash-x dash-x--frame absolute inset-x-0 top-0"></span>
   <Cross x="left" y="top" />
   <Cross x="right" y="top" />
 </div>

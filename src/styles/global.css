@@ -18,22 +18,28 @@
   /* Points & lines foundations */
   --grid: rgb(26 28 30 / 0.1);
   --line: rgb(26 28 30 / 0.22);
-  /* Layout lines (frame rails, header/footer rules, dash primitives) are a
+  /* Layout separators (frame rails, header/footer rules, dividers) are a
    * touch lighter than --line; --line stays for node borders, the theme
-   * toggle and the `+` crosses. */
+   * toggle, the `+` crosses and component-level dashed lines. */
   --frame-line: rgb(26 28 30 / 0.12);
   --grid-size: 24px;
   --node: 7px;
   --panel: color-mix(in oklab, var(--bg) 86%, transparent);
-  /* Dashed-line system: every frame line is drawn with these gradients so the
+  /* Dashed-line system: dashed lines are drawn with these gradients so the
    * dash length is identical across browsers and orientations (a real
-   * `border: dashed` is not). --dash-h for 1px-high lines, --dash-v for
-   * 1px-wide ones. Painted as border-image on zero-thickness boxes, so every
-   * 1px line lands on whole device pixels at any zoom/DPR. */
+   * `border: dashed` is not). Two strengths: --dash-h/--dash-v (built from
+   * --line) are COMPONENT lines — SectionLabel tails, prev/next rules, rail
+   * lines, prose hr/blockquote, photo frame; --frame-dash-h/--frame-dash-v
+   * (built from --frame-line) are LAYOUT separators — frame rails,
+   * header/footer rules, dividers. -h for 1px-high lines, -v for 1px-wide
+   * ones. Painted as border-image on zero-thickness boxes, so every 1px line
+   * lands on whole device pixels at any zoom/DPR. */
   --dash: 3px;
   --dash-gap: 3px;
-  --dash-h: repeating-linear-gradient(to right, var(--frame-line) 0 var(--dash), transparent var(--dash) calc(var(--dash) + var(--dash-gap)));
-  --dash-v: repeating-linear-gradient(to bottom, var(--frame-line) 0 var(--dash), transparent var(--dash) calc(var(--dash) + var(--dash-gap)));
+  --dash-h: repeating-linear-gradient(to right, var(--line) 0 var(--dash), transparent var(--dash) calc(var(--dash) + var(--dash-gap)));
+  --dash-v: repeating-linear-gradient(to bottom, var(--line) 0 var(--dash), transparent var(--dash) calc(var(--dash) + var(--dash-gap)));
+  --frame-dash-h: repeating-linear-gradient(to right, var(--frame-line) 0 var(--dash), transparent var(--dash) calc(var(--dash) + var(--dash-gap)));
+  --frame-dash-v: repeating-linear-gradient(to bottom, var(--frame-line) 0 var(--dash), transparent var(--dash) calc(var(--dash) + var(--dash-gap)));
   /* Horizontal padding of the framed panel; main, header and footer rows all
    * use it so their columns line up with the frame rails. */
   --panel-pad: 1.25rem;
@@ -58,9 +64,12 @@
   --grid: rgb(230 232 234 / 0.08);
   --line: rgb(230 232 234 / 0.18);
   --frame-line: rgb(230 232 234 / 0.10);
-  /* Re-declared so the dash gradients resolve against the dark --frame-line. */
-  --dash-h: repeating-linear-gradient(to right, var(--frame-line) 0 var(--dash), transparent var(--dash) calc(var(--dash) + var(--dash-gap)));
-  --dash-v: repeating-linear-gradient(to bottom, var(--frame-line) 0 var(--dash), transparent var(--dash) calc(var(--dash) + var(--dash-gap)));
+  /* Re-declared so both dash strengths resolve against the dark --line and
+   * --frame-line. */
+  --dash-h: repeating-linear-gradient(to right, var(--line) 0 var(--dash), transparent var(--dash) calc(var(--dash) + var(--dash-gap)));
+  --dash-v: repeating-linear-gradient(to bottom, var(--line) 0 var(--dash), transparent var(--dash) calc(var(--dash) + var(--dash-gap)));
+  --frame-dash-h: repeating-linear-gradient(to right, var(--frame-line) 0 var(--dash), transparent var(--dash) calc(var(--dash) + var(--dash-gap)));
+  --frame-dash-v: repeating-linear-gradient(to bottom, var(--frame-line) 0 var(--dash), transparent var(--dash) calc(var(--dash) + var(--dash-gap)));
   color-scheme: dark;
 }
 
@@ -199,7 +208,7 @@ body {
   width: 0;
   border: 0;
   border-left: 1px solid;
-  border-image: var(--dash-v) 0 0 0 1;
+  border-image: var(--frame-dash-v) 0 0 0 1;
 }
 
 .frame-rails::before {
@@ -237,7 +246,7 @@ body {
     left: calc(var(--content-w) - 1px);
     width: 0;
     border-left: 1px solid;
-    border-image: var(--dash-v) 0 0 0 1;
+    border-image: var(--frame-dash-v) 0 0 0 1;
   }
 }
 
@@ -258,7 +267,7 @@ body {
   height: 0;
   border: 0;
   border-top: 1px solid;
-  border-image: var(--dash-h) 1 0 0 0;
+  border-image: var(--frame-dash-h) 1 0 0 0;
 }
 
 .site-header::after {
@@ -503,6 +512,12 @@ html[data-loading] .header-progress {
   border: 0;
   border-top: 1px solid;
   border-image: var(--dash-h) 1 0 0 0;
+}
+
+/* Divider lines run edge-to-edge between the frame rails, so they read as
+ * layout separators: same primitive, frame-strength source. */
+.dash-x--frame {
+  border-image-source: var(--frame-dash-h);
 }
 
 .dash-y {
