@@ -1,28 +1,56 @@
-// Canvas 2D renderer for the background polyhedron scene.
+// Canvas 2D renderer for the background constellation scene.
 //
-// A wireframe icosahedron (see scene-geometry.ts) drawn with points and
-// lines, slowly rotating behind every page. Three effective states:
+// A wireframe icosahedron (see scene-geometry.ts) that morphs into a
+// 42-point geodesic sphere, drawn behind every page. Two effective states:
 //
-//   ambient    — blurred and faint on blog/other pages
-//   portfolio  — sharper, on the portfolio home
-//   focus      — full intensity; unfolds into a geodesic sphere and links
-//                the mouse pointer to nearby vertices (triggered by focus
-//                requests, e.g. from the portfolio page in a later task)
+//   ambient    — blurred and faint on blog/other pages (icosahedron, m = 0)
+//   portfolio  — sharp and bright, the full sphere (m = 1): the shape acts
+//                as a constellation whose vertices can carry labels and act
+//                as portfolio items
+//
+// Orientation is a unit quaternion `q` (module state). `draw()` rotates
+// every vertex by `q`, then applies the perspective `s = 3 / (3 + z)`
+// (z = -1 is nearest the viewer). On top of the orientation:
+//
+//   - a slow auto-rotation about the screen Y axis (ω = 0.11 rad/s),
+//   - pointer drag (about the screen axes) with release inertia,
+//   - shortest-arc slerps that bring a chosen vertex to the front
+//     (`focusVertex`, used by `scene:select`).
+//
+// The canvas persists across page navigations (`transition:persist` in
+// Scene.astro) and `syncScenePage()` — run on `astro:after-swap` — glides it
+// to the new page's state via the existing lerp, with no redraw from
+// scratch and no afterimage.
+//
+// Event API on `window` (CustomEvent, `detail` as below):
+//   IN  scene:nodes       { nodes: { vertex, label, kind: 'major'|'minor' }[] }
+//                         replaces the label set (empty array clears)
+//   IN  scene:select      { vertex: number | null; focus?: boolean }
+//                         selected vertex (default focus: true → focusVertex)
+//   IN  scene:highlight   { vertices: number[] }   highlighted set (clears)
+//   IN  scene:anchor      { x: number; y: number } | null
+//                         screen point (CSS px) the selection connects to
+//   IN  scene:stage       { left, top, width, height } | null
+//                         portfolio-only rect the shape is placed in
+//   IN  scene:interactive { on: boolean }  enables pointer handling
+//   OUT scene:hover       { vertex: number | null }  hovered vertex changed
+//   OUT scene:pick        { vertex: number | null }  click on a vertex
 //
 // No DOM geometry libraries: plain Canvas 2D plus the math in
-// scene-geometry.ts. Rotation is driven by `Date.now()` so it continues
-// seamlessly across page navigations: the canvas persists
-// (`transition:persist` in Scene.astro) and `syncScenePage()` — run on
-// `astro:after-swap` — glides it to the new page's state via the existing
-// lerp, with no redraw from scratch and no afterimage.
+// scene-geometry.ts.
 
 import {
   buildGeometry,
+  constellationSlots,
   positions,
   type Geometry,
+  type Vec3,
 } from './scene-geometry.ts';
 
-type SceneState = 'ambient' | 'portfolio' | 'focus';
+type SceneState = 'ambient' | 'portfolio';
+
+/** Unit quaternion `[w, x, y, z]` (Hamilton, w first). */
+type Quat = [number, number, number, number];
 
 interface Targets {
   /** Morph parameter fed to `positions()` (0 = icosahedron, 1 = sphere). */
@@ -55,13 +83,55 @@ interface Pulse {
   start: number;
 }
 
+interface SceneNode {
+  label: string;
+  kind: 'major' | 'minor';
+}
+
+interface StageRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/** In-flight focus rotation (see `focusVertex`). */
+interface Slerp {
+  from: Quat;
+  to: Quat;
+  /** `performance.now()` timestamp when the slerp started. */
+  start: number;
+}
+
 const LERP_MS = 250;
 const PULSE_DURATION = 900;
 const PULSE_MIN_GAP = 1600;
 const PULSE_MAX_GAP = 3000;
-const POINTER_LINK_RADIUS = 180;
-const POINTER_LINK_MAX = 3;
+/** Auto-rotation speed about the screen Y axis, rad/s. */
+const AUTO_SPIN = 0.11;
+/** Drag rotation per pixel of pointer travel, rad/px. */
+const DRAG_RAD_PER_PX = 0.005;
+/** Pointer travel (px) beyond which a press becomes a drag, not a click. */
+const DRAG_THRESHOLD = 4;
+/** Release-inertia angular-velocity decay time constant, ms. */
+const INERTIA_MS = 400;
+/** Angular velocity below which inertia is considered over, rad/s. */
+const SPIN_EPS = 0.002;
+/** Focus slerp duration, ms. */
+const FOCUS_SLERP_MS = 700;
+/** Pointer hit-test radius for labelled vertices, px. */
+const HIT_RADIUS = 14;
+/** Hit test / labels: vertices with z ≥ this are not front-facing. */
+const FRONT_Z = 0.35;
+/** Major labels draw while the vertex z is below this. */
+const LABEL_Z = 0.25;
 const TAU = Math.PI * 2;
+// The old time-based rotation rates, kept ONLY for the one-time initial
+// orientation conversion (`initialQuaternion()`): the running rotation is
+// quaternion-based now and nothing per-frame reads the clock.
+const OLD_YAW_RATE = 0.00011;
+const OLD_PITCH_RATE = 0.00005;
+const OLD_ROLL_RATE = 0.00003;
 
 let canvas: HTMLCanvasElement | null = null;
 let ctx: CanvasRenderingContext2D | null = null;
@@ -72,20 +142,30 @@ let logged = false;
 // --- state -----------------------------------------------------------------
 
 let baseState: SceneState = 'ambient';
-/** Set from `?scene=ambient|portfolio|focus`; forces the effective state. */
+/** Set from `?scene=ambient|portfolio`; forces the effective state. */
 let forcedState: SceneState | null = null;
-const focusKeys = new Set<string>();
-const pulseTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 let currentState: SceneState = 'ambient';
 let targets: Targets = { m: 0, R: 0, cx: 0, cy: 0, fps: 30, res: 0.5, blur: 8, alpha: 0.35 };
 /** Values that lerp toward `targets` every frame. */
 const cur = { m: 0, R: 0, cx: 0, cy: 0, blur: 8, alpha: 0.35 };
 
+// --- orientation ---------------------------------------------------------------
+
+/** The scene orientation; `draw()` rotates every position by it. */
+let q: Quat = [1, 0, 0, 0];
+/** In-flight focus rotation, if any (pauses auto-rotation). */
+let slerp: Slerp | null = null;
+/** Screen-space angular velocity (rad/s) kept for release inertia. */
+let spinVelY = 0;
+let spinVelX = 0;
+
 // --- colours ---------------------------------------------------------------
 
 let fgColor = '#1a1c1e';
 let accentColor = '#009c39';
+/** Page mono font stack (read from `--font-mono`), for vertex labels. */
+let monoFont = 'ui-monospace, SFMono-Regular, Menlo, monospace';
 
 // --- canvas ----------------------------------------------------------------
 
@@ -101,28 +181,149 @@ let running = false;
 let rafId = 0;
 let lastDraw = -Infinity;
 let lastFrame = 0;
-/** Fixed rotation time for the static frame under reduced motion. */
-let staticT = 0;
+/** Reduced motion has no loop: one scheduled frame shows a state change. */
+let stillPending = false;
 
 // --- pulses ------------------------------------------------------------------
 
 let pulses: Pulse[] = [];
 let nextPulseAt = 0;
 
+// --- projected vertices (CSS px, refreshed every frame) -----------------------
+
+let proj: Projected[] = [];
+
+// --- constellation state (set through the window events) ----------------------
+
+/** Labelled vertices: index → node. Replaced wholesale by `scene:nodes`. */
+const nodes = new Map<number, SceneNode>();
+let selected: number | null = null;
+const highlighted = new Set<number>();
+let anchor: { x: number; y: number } | null = null;
+let stage: StageRect | null = null;
+let interactive = false;
+
 // --- pointer -----------------------------------------------------------------
 
-const pointerFine = window.matchMedia('(pointer: fine)');
 let pointerX = 0;
 let pointerY = 0;
-let pointerSeen = false;
+/** True while the pointer is over the canvas (and interactive). */
+let pointerOnCanvas = false;
+let hovered: number | null = null;
+/** One-shot hover frame scheduled under reduced motion. */
+let hoverFramePending = false;
+
+// Drag state: a press is a drag candidate until it travels > 4 px.
+let dragCandidate = false;
+let dragging = false;
+let dragMoved = false;
+let dragPointerId = -1;
+let dragStartX = 0;
+let dragStartY = 0;
+let dragLastX = 0;
+let dragLastY = 0;
+/** `performance.now()` of the last processed drag move (velocity timing). */
+let dragVelTime = 0;
+
+// --- quaternion helpers --------------------------------------------------------
+
+function quatMul(a: Quat, b: Quat): Quat {
+  const [aw, ax, ay, az] = a;
+  const [bw, bx, by, bz] = b;
+  return [
+    aw * bw - ax * bx - ay * by - az * bz,
+    aw * bx + ax * bw + ay * bz - az * by,
+    aw * by - ax * bz + ay * bw + az * bx,
+    aw * bz + ax * by - ay * bx + az * bw,
+  ];
+}
+
+function quatNormalize(quat: Quat): Quat {
+  const len = Math.hypot(quat[0], quat[1], quat[2], quat[3]) || 1;
+  return [quat[0] / len, quat[1] / len, quat[2] / len, quat[3] / len];
+}
+
+function quatFromAxisAngle(axis: Vec3, angle: number): Quat {
+  const h = angle / 2;
+  const s = Math.sin(h);
+  return [Math.cos(h), axis[0] * s, axis[1] * s, axis[2] * s];
+}
+
+/** Rotate `v` by the unit quaternion `quat` (v' = q v q*). */
+function quatRotate(quat: Quat, v: Vec3): Vec3 {
+  const [w, x, y, z] = quat;
+  const [vx, vy, vz] = v;
+  // t = 2 (q_vec × v);  v' = v + w t + q_vec × t
+  const tx = 2 * (y * vz - z * vy);
+  const ty = 2 * (z * vx - x * vz);
+  const tz = 2 * (x * vy - y * vx);
+  return [
+    vx + w * tx + (y * tz - z * ty),
+    vy + w * ty + (z * tx - x * tz),
+    vz + w * tz + (x * ty - y * tx),
+  ];
+}
+
+/** Shortest-arc spherical interpolation between two unit quaternions. */
+function quatSlerp(a: Quat, b: Quat, t: number): Quat {
+  let dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+  let end: Quat = b;
+  if (dot < 0) {
+    // Take the shorter way around the 4-sphere.
+    dot = -dot;
+    end = [-b[0], -b[1], -b[2], -b[3]];
+  }
+  if (dot > 0.9995) {
+    // Nearly identical: lerp is numerically safer than the trig path.
+    return quatNormalize([
+      a[0] + (end[0] - a[0]) * t,
+      a[1] + (end[1] - a[1]) * t,
+      a[2] + (end[2] - a[2]) * t,
+      a[3] + (end[3] - a[3]) * t,
+    ]);
+  }
+  const theta = Math.acos(Math.min(1, Math.max(-1, dot)));
+  const sinTheta = Math.sin(theta);
+  const wa = Math.sin((1 - t) * theta) / sinTheta;
+  const wb = Math.sin(t * theta) / sinTheta;
+  return [
+    wa * a[0] + wb * end[0],
+    wa * a[1] + wb * end[1],
+    wa * a[2] + wb * end[2],
+    wa * a[3] + wb * end[3],
+  ];
+}
+
+function easeInOutCubic(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
+function cross3(u: Vec3, v: Vec3): Vec3 {
+  return [
+    u[1] * v[2] - u[2] * v[1],
+    u[2] * v[0] - u[0] * v[2],
+    u[0] * v[1] - u[1] * v[0],
+  ];
+}
+
+/**
+ * The orientation the OLD time-based rotation would have at this instant
+ * (yaw → pitch → roll, roll applied last, as a quaternion product).
+ * Evaluated once at init so the first frame looks exactly like the previous
+ * scene; nothing per-frame reads the clock any more.
+ */
+function initialQuaternion(): Quat {
+  const now = Date.now();
+  const yaw = now * OLD_YAW_RATE;
+  const pitch = 0.45 + 0.25 * Math.sin(now * OLD_PITCH_RATE);
+  const roll = 0.1 * Math.sin(now * OLD_ROLL_RATE);
+  return quatMul(
+    quatFromAxisAngle([0, 0, 1], roll),
+    quatMul(quatFromAxisAngle([1, 0, 0], pitch), quatFromAxisAngle([0, 1, 0], yaw)),
+  );
+}
 
 // --- state helpers -------------------------------------------------------------
-
-function computeEffective(): SceneState {
-  if (forcedState) return forcedState;
-  if (baseState === 'portfolio' && focusKeys.size > 0) return 'focus';
-  return baseState;
-}
 
 /** Re-read the current page's scene configuration: the base state from
  * `<html data-scene-base>` and the optional `?scene=` override. */
@@ -132,20 +333,9 @@ function readPageState() {
       ? 'portfolio'
       : 'ambient';
 
-  // `?scene=ambient|portfolio|focus` forces the effective state (testing).
+  // `?scene=ambient|portfolio` forces the effective state (testing).
   const forced = new URLSearchParams(window.location.search).get('scene');
-  forcedState =
-    forced === 'ambient' || forced === 'portfolio' || forced === 'focus'
-      ? forced
-      : null;
-}
-
-/** Drop every focus the previous page may have left (the canvas persists
- * across navigations): focus keys and their pulse timers. */
-function clearFocus() {
-  focusKeys.clear();
-  for (const timer of pulseTimers.values()) clearTimeout(timer);
-  pulseTimers.clear();
+  forcedState = forced === 'ambient' || forced === 'portfolio' ? forced : null;
 }
 
 function stateTargets(state: SceneState): Targets {
@@ -164,7 +354,7 @@ function stateTargets(state: SceneState): Targets {
   // 1.5 is the maximum perspective scale (`3 / (3 + z)` with z → -1), so
   // `vw - 1.5 * R - margin` keeps the nearest vertices inside the viewport.
   if (state === 'ambient') {
-    t.m = 0;
+    t.m = 0; // icosahedron
     t.R = Math.min(vw, vh) * 0.34;
     t.cx = Math.min(vw * 0.8, vw - 1.5 * t.R - 16);
     t.cy = vh * 0.7;
@@ -172,28 +362,25 @@ function stateTargets(state: SceneState): Targets {
     t.res = 0.5;
     t.blur = 8;
     t.alpha = 0.35;
-  } else if (state === 'portfolio') {
-    t.m = 0.25;
+  } else {
+    // Portfolio: the full 42-point geodesic sphere, sharp and bright.
+    t.m = 1;
     t.R = Math.min(vw, vh) * 0.28;
     t.cx = Math.min(vw * 0.72, vw - 1.5 * t.R - 24);
     t.cy = vh * 0.45;
     t.fps = 60;
     t.res = 1;
     t.blur = 0;
-    t.alpha = 0.5;
-  } else {
-    // Focus: the portfolio radius scaled up by 1.15, same centre.
-    t.m = 1;
-    t.R = Math.min(vw, vh) * 0.28 * 1.15;
-    t.cx = Math.min(vw * 0.72, vw - 1.5 * t.R - 24);
-    t.cy = vh * 0.45;
-    t.fps = 60;
-    t.res = 1;
-    t.blur = 0;
     t.alpha = 0.9;
+    // A page-set stage rect (`scene:stage`) places the shape explicitly.
+    if (stage) {
+      t.cx = stage.left + stage.width / 2;
+      t.cy = stage.top + stage.height / 2;
+      t.R = 0.34 * Math.min(stage.width, stage.height);
+    }
   }
-  // Narrow viewports: lower-centred, wider, and no pointer links.
-  if (vw < 640) {
+  // Narrow viewports: lower-centred and wider (a stage rect still wins).
+  if (vw < 640 && !stage) {
     t.cx = vw * 0.7;
     t.cy = vh * 0.78;
     t.R = vw * 0.45;
@@ -212,12 +399,27 @@ function snapToTargets() {
 
 /** Recompute the effective state, write it to `<html data-scene>`, resize. */
 function applyState(snap: boolean) {
-  currentState = computeEffective();
+  currentState = forcedState ?? baseState;
   document.documentElement.dataset.scene = currentState;
   targets = stateTargets(currentState);
   if (snap || reduced) snapToTargets();
   resizeCanvas();
   if (reduced) draw();
+}
+
+/** Drop every constellation state the previous page may have left (the
+ *  canvas persists across navigations). Called from `syncScenePage()` when
+ *  the new page is not the portfolio. */
+function clearConstellation() {
+  nodes.clear();
+  highlighted.clear();
+  selected = null;
+  anchor = null;
+  stage = null;
+  slerp = null;
+  spinVelY = 0;
+  spinVelX = 0;
+  setInteractive(false);
 }
 
 /** Re-sync the scene to the current page after a client-side navigation
@@ -229,7 +431,7 @@ function applyState(snap: boolean) {
  * code may read it) while the canvas stays alive. */
 export function syncScenePage() {
   readPageState();
-  clearFocus();
+  if ((forcedState ?? baseState) !== 'portfolio') clearConstellation();
   applyState(false);
 }
 
@@ -243,41 +445,59 @@ function resizeCanvas() {
   scale = dpr * targets.res;
 }
 
-// --- focus requests --------------------------------------------------------------
+// --- focus ------------------------------------------------------------------------
 
-export function requestFocus(key: string) {
-  // Focus requests on ambient pages (or while the URL forces a state) are
-  // ignored.
-  if (forcedState || baseState !== 'portfolio') return;
-  focusKeys.add(key);
-  applyState(false);
-}
-
-export function releaseFocus(key: string) {
-  const timer = pulseTimers.get(key);
-  if (timer !== undefined) {
-    clearTimeout(timer);
-    pulseTimers.delete(key);
+/**
+ * Rotate the shape so vertex `i` comes to the front direction (0, 0, -1):
+ * the shortest-arc rotation from the CURRENT rotated position of the vertex
+ * is premultiplied onto `q`, and the result is slerped to over
+ * FOCUS_SLERP_MS with an ease-in-out. Under reduced motion the orientation
+ * simply snaps.
+ */
+function focusVertex(i: number) {
+  if (!geometry) return;
+  const pts = positions(geometry, cur.m);
+  // Current rotated position, normalised: midpoints are only unit-length at
+  // m = 1, and the shortest-arc math below needs a unit vector.
+  const raw = quatRotate(q, pts[i]);
+  const rawLen = Math.hypot(raw[0], raw[1], raw[2]) || 1;
+  const p: Vec3 = [raw[0] / rawLen, raw[1] / rawLen, raw[2] / rawLen];
+  const target: Vec3 = [0, 0, -1];
+  const dot = p[0] * target[0] + p[1] * target[1] + p[2] * target[2];
+  const axis = cross3(p, target);
+  const axisLen = Math.hypot(axis[0], axis[1], axis[2]);
+  let rot: Quat;
+  if (axisLen < 1e-6) {
+    if (dot > 0) return; // already facing front
+    // Exactly behind: rotate 180° about any axis perpendicular to p.
+    const ref: Vec3 =
+      Math.abs(p[0]) <= Math.abs(p[1]) && Math.abs(p[0]) <= Math.abs(p[2])
+        ? [1, 0, 0]
+        : Math.abs(p[1]) <= Math.abs(p[2])
+          ? [0, 1, 0]
+          : [0, 0, 1];
+    const perp = normalize3(cross3(p, ref));
+    rot = quatFromAxisAngle(perp, Math.PI);
+  } else {
+    const angle = Math.acos(Math.min(1, Math.max(-1, dot)));
+    rot = quatFromAxisAngle(
+      [axis[0] / axisLen, axis[1] / axisLen, axis[2] / axisLen],
+      angle,
+    );
   }
-  if (!focusKeys.has(key)) return;
-  focusKeys.delete(key);
-  applyState(false);
+  const to = quatMul(rot, q); // premultiply: rotation in screen space
+  if (reduced) {
+    q = to;
+    slerp = null;
+    redrawStill();
+    return;
+  }
+  slerp = { from: q, to, start: performance.now() };
 }
 
-export function pulseFocus(key: string, ms: number) {
-  if (forcedState || baseState !== 'portfolio') return;
-  focusKeys.add(key);
-  // Calling again restarts the timer.
-  const existing = pulseTimers.get(key);
-  if (existing !== undefined) clearTimeout(existing);
-  pulseTimers.set(
-    key,
-    setTimeout(() => {
-      pulseTimers.delete(key);
-      releaseFocus(key);
-    }, ms),
-  );
-  applyState(false);
+function normalize3(v: Vec3): Vec3 {
+  const len = Math.hypot(v[0], v[1], v[2]) || 1;
+  return [v[0] / len, v[1] / len, v[2] / len];
 }
 
 // --- colours -----------------------------------------------------------------------
@@ -286,6 +506,13 @@ function readColors() {
   const styles = getComputedStyle(document.documentElement);
   fgColor = styles.getPropertyValue('--fg').trim() || fgColor;
   accentColor = styles.getPropertyValue('--accent').trim() || accentColor;
+}
+
+function readFont() {
+  const font = getComputedStyle(document.documentElement)
+    .getPropertyValue('--font-mono')
+    .trim();
+  if (font) monoFont = font;
 }
 
 // --- animation loop ------------------------------------------------------------------
@@ -326,7 +553,65 @@ function loop(now: number) {
   cur.cy += (targets.cy - cur.cy) * k;
   cur.blur += (targets.blur - cur.blur) * k;
   cur.alpha += (targets.alpha - cur.alpha) * k;
+  updateOrientation(dt, now);
+  // Hover hit-testing happens at most once per frame.
+  if (interactive && !dragging && pointerOnCanvas) {
+    setHover(hitTest(pointerX, pointerY));
+  } else if (hovered !== null) {
+    setHover(null);
+  }
   draw();
+}
+
+/** Advance the orientation: focus slerp, auto-rotation, drag inertia. */
+function updateOrientation(dt: number, now: number) {
+  const dtSec = dt / 1000;
+  // A focus slerp wins over everything else (and pauses auto-rotation).
+  if (slerp) {
+    const t = (now - slerp.start) / FOCUS_SLERP_MS;
+    if (t >= 1) {
+      q = slerp.to;
+      slerp = null;
+    } else {
+      q = quatSlerp(slerp.from, slerp.to, easeInOutCubic(t));
+    }
+    return;
+  }
+  // Auto-rotation: slow spin about the screen Y axis, paused while a vertex
+  // is selected or the shape is being dragged.
+  if (selected === null && !dragging) {
+    q = quatMul(quatFromAxisAngle([0, 1, 0], AUTO_SPIN * dtSec), q);
+  }
+  // Release inertia: the angular velocity from the last drag decays away.
+  if (!dragging && (Math.abs(spinVelY) > SPIN_EPS || Math.abs(spinVelX) > SPIN_EPS)) {
+    q = quatMul(
+      quatFromAxisAngle([0, 1, 0], spinVelY * dtSec),
+      quatMul(quatFromAxisAngle([1, 0, 0], spinVelX * dtSec), q),
+    );
+    const decay = Math.exp(-dt / INERTIA_MS);
+    spinVelY *= decay;
+    spinVelX *= decay;
+    if (Math.abs(spinVelY) <= SPIN_EPS) spinVelY = 0;
+    if (Math.abs(spinVelX) <= SPIN_EPS) spinVelX = 0;
+  }
+  // A pointer held still during a drag bleeds its velocity away, so a
+  // release after a pause does not fling.
+  if (dragging && now - dragVelTime > 100) {
+    const decay = Math.exp(-dt / 120);
+    spinVelY *= decay;
+    spinVelX *= decay;
+  }
+}
+
+/** Reduced motion has no loop: schedule the single frame that shows a state
+ *  change. No-op while the loop runs (it draws every frame anyway). */
+function redrawStill() {
+  if (!reduced || running || stillPending) return;
+  stillPending = true;
+  requestAnimationFrame(() => {
+    stillPending = false;
+    draw();
+  });
 }
 
 // --- drawing ---------------------------------------------------------------------------
@@ -336,36 +621,78 @@ function depthAlpha(z: number): number {
   return 0.55 + (0.12 - 0.55) * ((z + 1) / 2);
 }
 
+/**
+ * Dot radius. Unlabelled vertices keep the original 1.5–3 px range;
+ * labelled ones are slightly larger (major 3.5, minor 2.5 at the front),
+ * all scaling linearly with depth (`depth`: 0 far, 1 near) like the
+ * original formula.
+ */
+function vertexRadius(i: number, depth: number): number {
+  const node = nodes.get(i);
+  if (!node) return 1.5 + 1.5 * depth;
+  return (node.kind === 'major' ? 3.5 : 2.5) * (0.5 + 0.5 * depth);
+}
+
+/** Accent ring `extra` px outside a vertex's dot. */
+function drawVertexRing(i: number, extra: number, alpha: number) {
+  if (!ctx) return;
+  const p = proj[i];
+  if (!p) return;
+  const r = vertexRadius(i, (1 - p.z) / 2) + extra;
+  ctx.strokeStyle = accentColor;
+  ctx.globalAlpha = alpha;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, r, 0, TAU);
+  ctx.stroke();
+}
+
+/** Labels: an 8 px tick to the upper right, then the text. */
+function drawLabels() {
+  if (!ctx) return;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.font = `11px ${monoFont}`;
+  // `letterSpacing` is ignored where unsupported.
+  ctx.letterSpacing = '1px';
+  for (const [i, node] of nodes) {
+    const p = proj[i];
+    if (!p) continue;
+    if (node.kind === 'major') {
+      // Major labels only while the vertex is front-facing.
+      if (p.z >= LABEL_Z) continue;
+    } else if (i !== hovered && i !== selected && !highlighted.has(i)) {
+      // Minor labels only for hovered / selected / highlighted vertices.
+      continue;
+    }
+    const alpha = depthAlpha(p.z);
+    const d = vertexRadius(i, (1 - p.z) / 2) + 2;
+    const tx = Math.SQRT1_2;
+    const ty = -Math.SQRT1_2;
+    ctx.strokeStyle = fgColor;
+    ctx.fillStyle = fgColor;
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(p.x + tx * d, p.y + ty * d);
+    ctx.lineTo(p.x + tx * (d + 8), p.y + ty * (d + 8));
+    ctx.stroke();
+    ctx.fillText(node.label.toUpperCase(), p.x + tx * (d + 8) + 3, p.y + ty * (d + 8));
+  }
+}
+
 function draw() {
   if (!ctx || !geometry || !canvas) return;
-  // Rotation is time-based so it continues across page navigations.
-  const t = reduced ? staticT : Date.now();
-  const yaw = t * 0.00011;
-  const pitch = 0.45 + 0.25 * Math.sin(t * 0.00005);
-  const roll = 0.1 * Math.sin(t * 0.00003);
-
-  // Rotate (yaw → pitch → roll), then perspective-project.
-  const cosY = Math.cos(yaw);
-  const sinY = Math.sin(yaw);
-  const cosP = Math.cos(pitch);
-  const sinP = Math.sin(pitch);
-  const cosR = Math.cos(roll);
-  const sinR = Math.sin(roll);
+  // Rotate by the orientation quaternion, then perspective-project.
   const pts = positions(geometry, cur.m);
-  const proj: Projected[] = new Array(pts.length);
+  proj = new Array(pts.length);
   for (let i = 0; i < pts.length; i++) {
-    const [x0, y0, z0] = pts[i];
-    const x1 = x0 * cosY + z0 * sinY;
-    const z1 = -x0 * sinY + z0 * cosY;
-    const y2 = y0 * cosP - z1 * sinP;
-    const z2 = y0 * sinP + z1 * cosP;
-    const x3 = x1 * cosR - y2 * sinR;
-    const y3 = x1 * sinR + y2 * cosR;
-    const s = 3 / (3 + z2);
+    const [x, y, z] = quatRotate(q, pts[i]);
+    const s = 3 / (3 + z);
     proj[i] = {
-      x: cur.cx + x3 * cur.R * s,
-      y: cur.cy + y3 * cur.R * s,
-      z: z2,
+      x: cur.cx + x * cur.R * s,
+      y: cur.cy + y * cur.R * s,
+      z,
     };
   }
 
@@ -380,15 +707,19 @@ function draw() {
     cur.blur > 0.05 ? `blur(${cur.blur.toFixed(2)}px)` : 'none';
   canvas.style.opacity = cur.alpha.toFixed(3);
 
-  // Lines.
+  // Lines. Lines touching the hovered vertex, and lines whose both ends are
+  // highlighted, draw in the accent colour.
   ctx.lineWidth = 1;
-  ctx.strokeStyle = fgColor;
   for (const line of geometry.lines) {
     const a = proj[line.i];
     const b = proj[line.j];
     let alpha = depthAlpha((a.z + b.z) / 2);
     if (line.kind === 'inner') alpha *= cur.m;
     if (alpha <= 0.004) continue;
+    const accent =
+      (hovered !== null && (line.i === hovered || line.j === hovered)) ||
+      (highlighted.has(line.i) && highlighted.has(line.j));
+    ctx.strokeStyle = accent ? accentColor : fgColor;
     ctx.globalAlpha = alpha;
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
@@ -396,19 +727,48 @@ function draw() {
     ctx.stroke();
   }
 
-  // Points.
-  ctx.fillStyle = fgColor;
+  // Points. Hovered / selected / highlighted vertices fill accent.
   for (let i = 0; i < proj.length; i++) {
     const p = proj[i];
     let alpha = depthAlpha(p.z);
     // Midpoints fade in as the sphere unfolds.
     if (i >= 12) alpha *= 0.3 + 0.7 * cur.m;
     if (alpha <= 0.004) continue;
+    ctx.fillStyle =
+      i === selected || i === hovered || highlighted.has(i)
+        ? accentColor
+        : fgColor;
     ctx.globalAlpha = alpha;
     ctx.beginPath();
-    ctx.arc(p.x, p.y, 1.5 + 1.5 * ((1 - p.z) / 2), 0, TAU);
+    ctx.arc(p.x, p.y, vertexRadius(i, (1 - p.z) / 2), 0, TAU);
     ctx.fill();
   }
+
+  // Hovered vertex: an accent ring just outside the dot.
+  if (hovered !== null) drawVertexRing(hovered, 4, 1);
+
+  // Selected vertex: filled accent (above) plus a softer halo ring, and the
+  // anchor line when one is set. The line follows the vertex every frame.
+  if (selected !== null) {
+    drawVertexRing(selected, 7, 0.35);
+    const p = proj[selected];
+    if (anchor && p) {
+      ctx.strokeStyle = accentColor;
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(anchor.x, anchor.y);
+      ctx.stroke();
+      // A small hollow node marks the anchor end.
+      ctx.beginPath();
+      ctx.arc(anchor.x, anchor.y, 3, 0, TAU);
+      ctx.stroke();
+    }
+  }
+
+  // Labels.
+  drawLabels();
 
   // Pulses: a dot travels along a random line every 1.6–3 s.
   if (!reduced) {
@@ -438,39 +798,188 @@ function draw() {
     }
   }
 
-  // Pointer links: focus state only, on wide viewports with a fine pointer,
-  // and never under reduced motion.
-  if (
-    !reduced &&
-    currentState === 'focus' &&
-    cssW >= 640 &&
-    pointerFine.matches &&
-    pointerSeen
-  ) {
-    const near: { idx: number; d: number }[] = [];
-    for (let i = 0; i < proj.length; i++) {
-      const d = Math.hypot(proj[i].x - pointerX, proj[i].y - pointerY);
-      if (d < POINTER_LINK_RADIUS) near.push({ idx: i, d });
-    }
-    near.sort((p, q) => p.d - q.d);
-    ctx.strokeStyle = accentColor;
-    ctx.lineWidth = 1;
-    for (const n of near.slice(0, POINTER_LINK_MAX)) {
-      const p = proj[n.idx];
-      ctx.globalAlpha = 0.6 * (1 - n.d / POINTER_LINK_RADIUS);
-      ctx.beginPath();
-      ctx.moveTo(pointerX, pointerY);
-      ctx.lineTo(p.x, p.y);
-      ctx.stroke();
-    }
-    // Hollow node at the pointer.
-    ctx.globalAlpha = 1;
-    ctx.beginPath();
-    ctx.arc(pointerX, pointerY, 3, 0, TAU);
-    ctx.stroke();
-  }
-
   ctx.globalAlpha = 1;
+}
+
+// --- pointer handling -------------------------------------------------------------------
+
+/** Pointer position in canvas-relative CSS pixels. */
+function canvasPoint(event: PointerEvent): { x: number; y: number } {
+  const rect = canvas ? canvas.getBoundingClientRect() : null;
+  return {
+    x: event.clientX - (rect?.left ?? 0),
+    y: event.clientY - (rect?.top ?? 0),
+  };
+}
+
+/**
+ * Nearest front-facing LABELLED vertex within HIT_RADIUS px of the point;
+ * unlabelled vertices are not interactive.
+ */
+function hitTest(x: number, y: number): number | null {
+  let best: number | null = null;
+  let bestDist = HIT_RADIUS;
+  for (const i of nodes.keys()) {
+    const p = proj[i];
+    if (!p || p.z >= FRONT_Z) continue;
+    const d = Math.hypot(p.x - x, p.y - y);
+    if (d < bestDist) {
+      bestDist = d;
+      best = i;
+    }
+  }
+  return best;
+}
+
+function setHover(i: number | null) {
+  if (i === hovered) return;
+  hovered = i;
+  canvas?.classList.toggle('is-over-node', i !== null);
+  window.dispatchEvent(new CustomEvent('scene:hover', { detail: { vertex: i } }));
+}
+
+/** One-shot hover frame for reduced motion (the loop handles it otherwise). */
+function scheduleHoverFrame() {
+  if (hoverFramePending) return;
+  hoverFramePending = true;
+  requestAnimationFrame(() => {
+    hoverFramePending = false;
+    if (!interactive || dragging || !pointerOnCanvas) return;
+    const next = hitTest(pointerX, pointerY);
+    if (next !== hovered) {
+      setHover(next);
+      draw();
+    }
+  });
+}
+
+function onPointerDown(event: PointerEvent) {
+  if (!interactive || !canvas) return;
+  if (dragCandidate || dragging) return; // one pointer at a time
+  const pt = canvasPoint(event);
+  pointerX = pt.x;
+  pointerY = pt.y;
+  pointerOnCanvas = true;
+  dragCandidate = true;
+  dragMoved = false;
+  dragPointerId = event.pointerId;
+  dragStartX = dragLastX = pt.x;
+  dragStartY = dragLastY = pt.y;
+  dragVelTime = performance.now();
+  try {
+    canvas.setPointerCapture(event.pointerId);
+  } catch {
+    // Capture is best-effort (e.g. the pointer is already gone).
+  }
+}
+
+function onPointerMove(event: PointerEvent) {
+  if (!interactive) return;
+  const pt = canvasPoint(event);
+  pointerX = pt.x;
+  pointerY = pt.y;
+  pointerOnCanvas = true;
+  if (dragCandidate || dragging) {
+    if (event.pointerId !== dragPointerId) return;
+    handleDragMove(pt.x, pt.y);
+    return;
+  }
+  // Hover hit-testing is throttled to once per frame: the loop does it when
+  // running; under reduced motion schedule a single frame instead.
+  if (reduced) scheduleHoverFrame();
+}
+
+function handleDragMove(x: number, y: number) {
+  const now = performance.now();
+  const dx = x - dragLastX;
+  const dy = y - dragLastY;
+  dragLastX = x;
+  dragLastY = y;
+  if (!dragMoved) {
+    // Below the threshold this is still a click candidate.
+    if (Math.hypot(x - dragStartX, y - dragStartY) <= DRAG_THRESHOLD) {
+      dragVelTime = now;
+      return;
+    }
+    dragMoved = true;
+    dragging = true;
+    canvas?.classList.add('is-dragging');
+    setHover(null);
+  }
+  const dtSec = Math.max(1 / 240, (now - dragVelTime) / 1000);
+  dragVelTime = now;
+  // Screen-space rotation: the front point follows the pointer (drag right
+  // turns the shape right, drag down turns it down).
+  const thY = -dx * DRAG_RAD_PER_PX;
+  const thX = dy * DRAG_RAD_PER_PX;
+  q = quatMul(
+    quatFromAxisAngle([0, 1, 0], thY),
+    quatMul(quatFromAxisAngle([1, 0, 0], thX), q),
+  );
+  // Smoothed angular velocity, used for the release inertia.
+  spinVelY += (thY / dtSec - spinVelY) * 0.35;
+  spinVelX += (thX / dtSec - spinVelX) * 0.35;
+  if (reduced) draw(); // no loop: show the rotation right away
+}
+
+function endDrag(keepVelocity: boolean) {
+  const wasDragging = dragging;
+  dragging = false;
+  dragCandidate = false;
+  dragPointerId = -1;
+  canvas?.classList.remove('is-dragging');
+  if (!keepVelocity) {
+    spinVelY = 0;
+    spinVelX = 0;
+  }
+  return wasDragging;
+}
+
+function onPointerUp(event: PointerEvent) {
+  if (!interactive) return;
+  if (event.pointerId !== dragPointerId) return;
+  const wasDragging = endDrag(true); // keep the velocity → inertia
+  if (!wasDragging) {
+    // A click (not a drag): pick the vertex under the pointer, if any.
+    const pt = canvasPoint(event);
+    pointerX = pt.x;
+    pointerY = pt.y;
+    const hit = hitTest(pt.x, pt.y);
+    window.dispatchEvent(new CustomEvent('scene:pick', { detail: { vertex: hit } }));
+  }
+}
+
+function onPointerCancel(event: PointerEvent) {
+  if (event.pointerId !== dragPointerId) return;
+  endDrag(false); // interrupted: no inertia
+}
+
+function onPointerLeave() {
+  pointerOnCanvas = false;
+  if (!dragging && !dragCandidate) setHover(null);
+}
+
+/** `scene:interactive {on}`: pointer handling on/off. Off ends any drag. */
+function setInteractive(on: boolean) {
+  if (on === interactive) return;
+  interactive = on;
+  if (on) {
+    canvas?.classList.add('is-interactive');
+  } else {
+    if (dragPointerId !== -1 && canvas) {
+      try {
+        if (canvas.hasPointerCapture(dragPointerId)) {
+          canvas.releasePointerCapture(dragPointerId);
+        }
+      } catch {
+        // ignore
+      }
+    }
+    endDrag(false);
+    pointerOnCanvas = false;
+    canvas?.classList.remove('is-interactive', 'is-over-node');
+    setHover(null);
+  }
 }
 
 // --- resize -----------------------------------------------------------------------------
@@ -502,9 +1011,12 @@ export function initScene(el: HTMLCanvasElement) {
 
   readPageState();
   readColors();
+  readFont();
   cssW = canvas.clientWidth || window.innerWidth;
   cssH = canvas.clientHeight || window.innerHeight;
-  staticT = Date.now();
+  // First orientation: the old time-based formula evaluated once, so the
+  // scene looks exactly like the previous one on the first frame.
+  q = initialQuaternion();
   // `applyState` snaps to targets, resizes the canvas, and (under reduced
   // motion) draws the one static frame.
   applyState(true);
@@ -513,31 +1025,90 @@ export function initScene(el: HTMLCanvasElement) {
   draw();
   if (!reduced) startLoop();
 
-  // Focus requests from other pages, without importing this module.
-  window.addEventListener('scene:focus', (event) => {
-    const detail = (event as CustomEvent<{ key?: string; ms?: number }>).detail;
-    if (!detail || typeof detail.key !== 'string') return;
-    if (typeof detail.ms === 'number') pulseFocus(detail.key, detail.ms);
-    else requestFocus(detail.key);
+  // --- scene API (window events; see the module header) -----------------------
+  window.addEventListener('scene:nodes', (event) => {
+    const detail = (
+      event as CustomEvent<{
+        nodes?: { vertex: number; label: string; kind?: string }[];
+      }>
+    ).detail;
+    if (!detail || !Array.isArray(detail.nodes)) return;
+    nodes.clear();
+    for (const n of detail.nodes) {
+      if (!n || typeof n.vertex !== 'number' || typeof n.label !== 'string') {
+        continue;
+      }
+      nodes.set(n.vertex, {
+        label: n.label,
+        kind: n.kind === 'minor' ? 'minor' : 'major',
+      });
+    }
+    // A vertex that lost its label can no longer be hovered or picked.
+    if (hovered !== null && !nodes.has(hovered)) setHover(null);
+    redrawStill();
   });
-  window.addEventListener('scene:release', (event) => {
-    const detail = (event as CustomEvent<{ key?: string }>).detail;
-    if (!detail || typeof detail.key !== 'string') return;
-    releaseFocus(detail.key);
+
+  window.addEventListener('scene:select', (event) => {
+    const detail = (
+      event as CustomEvent<{ vertex?: number | null; focus?: boolean }>
+    ).detail;
+    if (!detail) return;
+    const vertex = typeof detail.vertex === 'number' ? detail.vertex : null;
+    selected = vertex;
+    if (vertex !== null && detail.focus !== false) focusVertex(vertex);
+    redrawStill();
   });
-  // A full focus reset without re-reading the page state (the base cannot
-  // change while the page is live): dispatched by the portfolio page when
-  // it is about to be swapped out.
-  window.addEventListener('scene:reset', () => {
-    clearFocus();
+
+  window.addEventListener('scene:highlight', (event) => {
+    const detail = (event as CustomEvent<{ vertices?: number[] }>).detail;
+    if (!detail || !Array.isArray(detail.vertices)) return;
+    highlighted.clear();
+    const max = 12 + (geometry ? geometry.mids.length : 30);
+    for (const v of detail.vertices) {
+      if (Number.isInteger(v) && v >= 0 && v < max) highlighted.add(v);
+    }
+    redrawStill();
+  });
+
+  window.addEventListener('scene:anchor', (event) => {
+    const detail = (event as CustomEvent<{ x?: number; y?: number } | null>).detail;
+    anchor =
+      detail && typeof detail.x === 'number' && typeof detail.y === 'number'
+        ? { x: detail.x, y: detail.y }
+        : null;
+    redrawStill();
+  });
+
+  window.addEventListener('scene:stage', (event) => {
+    const detail = (event as CustomEvent<StageRect | null>).detail;
+    stage =
+      detail &&
+      typeof detail.left === 'number' &&
+      typeof detail.top === 'number' &&
+      typeof detail.width === 'number' &&
+      typeof detail.height === 'number'
+        ? {
+            left: detail.left,
+            top: detail.top,
+            width: detail.width,
+            height: detail.height,
+          }
+        : null;
+    // The new rect feeds `stateTargets`; the loop lerps cx/cy/R to it.
     applyState(false);
   });
 
-  window.addEventListener('pointermove', (event) => {
-    pointerX = event.clientX;
-    pointerY = event.clientY;
-    pointerSeen = true;
+  window.addEventListener('scene:interactive', (event) => {
+    const detail = (event as CustomEvent<{ on?: boolean }>).detail;
+    setInteractive(detail?.on === true);
   });
+
+  // --- pointer handling on the canvas (gated by `interactive`) -----------------
+  canvas.addEventListener('pointerdown', onPointerDown);
+  canvas.addEventListener('pointermove', onPointerMove);
+  canvas.addEventListener('pointerup', onPointerUp);
+  canvas.addEventListener('pointercancel', onPointerCancel);
+  canvas.addEventListener('pointerleave', onPointerLeave);
 
   window.addEventListener('themechange', () => {
     readColors();
@@ -554,7 +1125,6 @@ export function initScene(el: HTMLCanvasElement) {
     reduced = event.matches;
     if (reduced) {
       stopLoop();
-      staticT = Date.now();
       snapToTargets();
       draw();
     } else {
@@ -580,8 +1150,9 @@ export function initScene(el: HTMLCanvasElement) {
 
   if (import.meta.env.DEV && !logged) {
     logged = true;
+    const slots = constellationSlots(geometry);
     console.log(
-      `[scene] vertices=${geometry.base.length + geometry.mids.length} lines=${geometry.lines.length}`,
+      `[scene] vertices=${geometry.base.length + geometry.mids.length} lines=${geometry.lines.length} slots=top:${slots.top}/bottom:${slots.bottom}/band:${slots.band.length}`,
     );
   }
 }

@@ -706,7 +706,7 @@ details .toc-rail a {
  * would jump in one frame). Instead the scene loop (src/scripts/scene.ts)
  * lerps `blur`/`alpha` alongside the geometry and writes them to the
  * canvas inline each frame. The `data-scene` attribute on <html>
- * (ambient / portfolio / focus) is still written by scene.ts — other code
+ * (ambient / portfolio) is still written by scene.ts — other code
  * may read it.
  *
  * During a view transition the frozen OLD snapshot of the canvas would
@@ -722,6 +722,22 @@ details .toc-rail a {
   height: 100%;
   z-index: 0;
   pointer-events: none;
+}
+
+/* Interactive mode (`scene:interactive {on:true}` in scene.ts): the canvas
+ * takes pointer events so the constellation can be dragged, hovered and
+ * clicked. The drag states swap the cursor. */
+.scene.is-interactive {
+  pointer-events: auto;
+  cursor: grab;
+}
+
+.scene.is-dragging {
+  cursor: grabbing;
+}
+
+.scene.is-over-node {
+  cursor: pointer;
 }
 
 ::view-transition-old(scene) {
