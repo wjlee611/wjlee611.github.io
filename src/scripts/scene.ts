@@ -15,7 +15,9 @@
 //   - a slow auto-rotation about the screen Y axis (ω = 0.11 rad/s),
 //   - pointer drag (about the screen axes) with release inertia,
 //   - shortest-arc slerps that bring a chosen vertex to the front
-//     (`focusVertex`, used by `scene:select`).
+//     (`focusVertex`, used by `scene:select`),
+//   - touch/pen presses get a larger hit radius (22 px vs 14 px for fine
+//     pointers); the radius follows the last pointer event's type.
 //
 // The canvas persists across page navigations (`transition:persist` in
 // Scene.astro) and `syncScenePage()` — run on `astro:after-swap` — glides it
@@ -30,8 +32,24 @@
 //   IN  scene:highlight   { vertices: number[] }   highlighted set (clears)
 //   IN  scene:anchor      { x: number; y: number } | null
 //                         screen point (CSS px) the selection connects to
-//   IN  scene:stage       { left, top, width, height } | null
-//                         portfolio-only rect the shape is placed in
+//   IN  scene:stage       { cx, cy, R, horizon?, front? } | null
+//                         "dome" placement in CSS px (viewport coords):
+//                         centre (cx, cy), radius R. `horizon` (a viewport
+//                         y) clips the sphere to the part ABOVE the line:
+//                         a 32 px gradient fade erases everything between
+//                         horizon - 32 and horizon (nothing below it),
+//                         labels and hit-tests ignore vertices at or below
+//                         horizon - 8, presses at/below the horizon are
+//                         ignored — while the anchor line and its node
+//                         still draw unclipped across it (they connect the
+//                         vertex to a card below the horizon). `front`
+//                         (a direction, normalised; default [0, 0, -1])
+//                         is where focused vertices are rotated to.
+//                         The legacy rect { left, top, width, height }
+//                         keeps working (detected by 'width'): centre =
+//                         left + width/2, top + height/2, R = 0.34 ×
+//                         min(width, height). null (or leaving the
+//                         portfolio page) resets stage/horizon/front.
 //   IN  scene:interactive { on: boolean }  enables pointer handling
 //   OUT scene:hover       { vertex: number | null }  hovered vertex changed
 //   OUT scene:pick        { vertex: number | null }  click on a vertex
@@ -88,12 +106,24 @@ interface SceneNode {
   kind: 'major' | 'minor';
 }
 
+/** Legacy `scene:stage` detail: a rect the shape is placed in. */
 interface StageRect {
   left: number;
   top: number;
   width: number;
   height: number;
 }
+
+/** Dome placement: the new `scene:stage` format — explicit centre/radius
+ *  in CSS px (viewport coords). */
+interface StageDome {
+  cx: number;
+  cy: number;
+  R: number;
+}
+
+/** The active stage placement: either `scene:stage` format. */
+type Stage = { kind: 'rect'; rect: StageRect } | { kind: 'dome'; dome: StageDome };
 
 /** In-flight focus rotation (see `focusVertex`). */
 interface Slerp {
@@ -119,12 +149,21 @@ const INERTIA_MS = 400;
 const SPIN_EPS = 0.002;
 /** Focus slerp duration, ms. */
 const FOCUS_SLERP_MS = 700;
-/** Pointer hit-test radius for labelled vertices, px. */
+/** Pointer hit-test radius for labelled vertices, px (fine pointers). */
 const HIT_RADIUS = 14;
+/** Hit-test radius for touch/pen pointers, px (fingers/stylus are less
+ *  precise than a mouse). */
+const HIT_RADIUS_TOUCH = 22;
 /** Hit test / labels: vertices with z ≥ this are not front-facing. */
 const FRONT_Z = 0.35;
 /** Major labels draw while the vertex z is below this. */
 const LABEL_Z = 0.25;
+/** Dome mode: height of the horizon fade band, px. The sphere fades in
+ *  (transparent → erased) over this distance above the horizon line. */
+const HORIZON_FADE = 32;
+/** Dome mode: labels and hit-tests ignore vertices within this many px
+ *  above the horizon (their dot/label would straddle the fade). */
+const HORIZON_MARGIN = 8;
 const TAU = Math.PI * 2;
 // The old time-based rotation rates, kept ONLY for the one-time initial
 // orientation conversion (`initialQuaternion()`): the running rotation is
@@ -200,13 +239,24 @@ const nodes = new Map<number, SceneNode>();
 let selected: number | null = null;
 const highlighted = new Set<number>();
 let anchor: { x: number; y: number } | null = null;
-let stage: StageRect | null = null;
+let stage: Stage | null = null;
+/** Dome mode: viewport y below which the sphere is clipped. When set, the
+ *  sphere (lines, points, rings/halos, labels, pulses) draws only above it,
+ *  with a soft fade over the `HORIZON_FADE` px band ending at the line; the
+ *  anchor line draws unclipped. `null` = no clip (today's behaviour). */
+let horizon: number | null = null;
+/** Dome mode: the direction (unit vector) a focused vertex is rotated onto;
+ *  `null` = the default [0, 0, -1] (straight at the viewer). */
+let frontDir: Vec3 | null = null;
 let interactive = false;
 
 // --- pointer -----------------------------------------------------------------
 
 let pointerX = 0;
 let pointerY = 0;
+/** `pointerType` of the last pointer event; touch/pen get the larger hit
+ *  radius (hover via the loop uses the last type too). */
+let lastPointerType = 'mouse';
 /** True while the pointer is over the canvas (and interactive). */
 let pointerOnCanvas = false;
 let hovered: number | null = null;
@@ -372,11 +422,18 @@ function stateTargets(state: SceneState): Targets {
     t.res = 1;
     t.blur = 0;
     t.alpha = 0.9;
-    // A page-set stage rect (`scene:stage`) places the shape explicitly.
+    // A page-set stage (`scene:stage`) places the shape explicitly: the
+    // dome format gives cx/cy/R directly; the legacy rect derives them.
     if (stage) {
-      t.cx = stage.left + stage.width / 2;
-      t.cy = stage.top + stage.height / 2;
-      t.R = 0.34 * Math.min(stage.width, stage.height);
+      if (stage.kind === 'dome') {
+        t.cx = stage.dome.cx;
+        t.cy = stage.dome.cy;
+        t.R = stage.dome.R;
+      } else {
+        t.cx = stage.rect.left + stage.rect.width / 2;
+        t.cy = stage.rect.top + stage.rect.height / 2;
+        t.R = 0.34 * Math.min(stage.rect.width, stage.rect.height);
+      }
     }
   }
   // Narrow viewports: lower-centred and wider (a stage rect still wins).
@@ -416,6 +473,8 @@ function clearConstellation() {
   selected = null;
   anchor = null;
   stage = null;
+  horizon = null;
+  frontDir = null;
   slerp = null;
   spinVelY = 0;
   spinVelX = 0;
@@ -447,10 +506,43 @@ function resizeCanvas() {
 
 // --- focus ------------------------------------------------------------------------
 
+/** Validate + normalise a `front` direction `[x, y, z]` from a
+ *  `scene:stage` detail; `null` when missing/invalid (→ default front). */
+function parseFront(v: unknown): Vec3 | null {
+  if (!Array.isArray(v) || v.length !== 3) return null;
+  const [x, y, z] = v;
+  if (
+    typeof x !== 'number' ||
+    typeof y !== 'number' ||
+    typeof z !== 'number' ||
+    !Number.isFinite(x) ||
+    !Number.isFinite(y) ||
+    !Number.isFinite(z)
+  ) {
+    return null;
+  }
+  const len = Math.hypot(x, y, z);
+  if (len < 1e-9) return null;
+  return [x / len, y / len, z / len];
+}
+
+/** True when two parsed `front` directions are equal (both `null` = the
+ *  default front). Both sides are normalised, so a small component-wise
+ *  epsilon suffices. */
+function sameFront(a: Vec3 | null, b: Vec3 | null): boolean {
+  if (a === null || b === null) return a === null && b === null;
+  return (
+    Math.abs(a[0] - b[0]) < 1e-6 &&
+    Math.abs(a[1] - b[1]) < 1e-6 &&
+    Math.abs(a[2] - b[2]) < 1e-6
+  );
+}
+
 /**
- * Rotate the shape so vertex `i` comes to the front direction (0, 0, -1):
- * the shortest-arc rotation from the CURRENT rotated position of the vertex
- * is premultiplied onto `q`, and the result is slerped to over
+ * Rotate the shape so vertex `i` comes to the front direction: the stage's
+ * `front` when set, else (0, 0, -1) — straight at the viewer. The
+ * shortest-arc rotation from the CURRENT rotated position of the vertex is
+ * premultiplied onto `q`, and the result is slerped to over
  * FOCUS_SLERP_MS with an ease-in-out. Under reduced motion the orientation
  * simply snaps.
  */
@@ -462,7 +554,9 @@ function focusVertex(i: number) {
   const raw = quatRotate(q, pts[i]);
   const rawLen = Math.hypot(raw[0], raw[1], raw[2]) || 1;
   const p: Vec3 = [raw[0] / rawLen, raw[1] / rawLen, raw[2] / rawLen];
-  const target: Vec3 = [0, 0, -1];
+  // `frontDir` is stored normalised (see `parseFront`); the default is the
+  // old fixed behaviour.
+  const target: Vec3 = frontDir ?? [0, 0, -1];
   const dot = p[0] * target[0] + p[1] * target[1] + p[2] * target[2];
   const axis = cross3(p, target);
   const axisLen = Math.hypot(axis[0], axis[1], axis[2]);
@@ -660,6 +754,8 @@ function drawLabels() {
   for (const [i, node] of nodes) {
     const p = proj[i];
     if (!p) continue;
+    // Dome mode: no labels at/below the horizon fade band.
+    if (horizon !== null && p.y > horizon - HORIZON_MARGIN) continue;
     if (node.kind === 'major') {
       // Major labels only while the vertex is front-facing.
       if (p.z >= LABEL_Z) continue;
@@ -755,25 +851,9 @@ function draw() {
   // Hovered vertex: an accent ring just outside the dot.
   if (hovered !== null) drawVertexRing(hovered, 4, 1);
 
-  // Selected vertex: filled accent (above) plus a softer halo ring, and the
-  // anchor line when one is set. The line follows the vertex every frame.
-  if (selected !== null) {
-    drawVertexRing(selected, 7, 0.35);
-    const p = proj[selected];
-    if (anchor && p) {
-      ctx.strokeStyle = accentColor;
-      ctx.globalAlpha = 1;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(p.x, p.y);
-      ctx.lineTo(anchor.x, anchor.y);
-      ctx.stroke();
-      // A small hollow node marks the anchor end.
-      ctx.beginPath();
-      ctx.arc(anchor.x, anchor.y, 3, 0, TAU);
-      ctx.stroke();
-    }
-  }
+  // Selected vertex: filled accent (above) plus a softer halo ring. (The
+  // anchor line draws after the horizon fade — see below.)
+  if (selected !== null) drawVertexRing(selected, 7, 0.35);
 
   // Labels.
   drawLabels();
@@ -806,6 +886,42 @@ function draw() {
     }
   }
 
+  // Horizon clip (dome mode): erase everything at/below the horizon with a
+  // `destination-out` vertical gradient — transparent at `horizon - 32`,
+  // opaque at `horizon` (the gradient pads opaque below the end stop) — so
+  // the sphere fades softly into the line and nothing shows under it.
+  // Coordinates are CSS px; the active transform carries `scale`.
+  if (horizon !== null) {
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'destination-out';
+    const fade = ctx.createLinearGradient(0, horizon - HORIZON_FADE, 0, horizon);
+    fade.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    fade.addColorStop(1, 'rgba(0, 0, 0, 1)');
+    ctx.fillStyle = fade;
+    ctx.fillRect(0, horizon - HORIZON_FADE, cssW, cssH - horizon + HORIZON_FADE);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  // Anchor line + hollow node: drawn AFTER the fade, unclipped — the line
+  // connects the selected vertex to a card below the horizon. The line
+  // follows the vertex every frame.
+  if (selected !== null) {
+    const p = proj[selected];
+    if (anchor && p) {
+      ctx.strokeStyle = accentColor;
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(anchor.x, anchor.y);
+      ctx.stroke();
+      // A small hollow node marks the anchor end.
+      ctx.beginPath();
+      ctx.arc(anchor.x, anchor.y, 3, 0, TAU);
+      ctx.stroke();
+    }
+  }
+
   ctx.globalAlpha = 1;
 }
 
@@ -821,15 +937,24 @@ function canvasPoint(event: PointerEvent): { x: number; y: number } {
 }
 
 /**
- * Nearest front-facing LABELLED vertex within HIT_RADIUS px of the point;
- * unlabelled vertices are not interactive.
+ * Nearest front-facing LABELLED vertex within the hit radius of the point;
+ * unlabelled vertices are not interactive. The radius is 22 px for touch/pen
+ * (the last pointer event's type), 14 px otherwise. With a horizon set,
+ * vertices at/below the fade band (`y > horizon - 8`) are ignored — both
+ * hover (via the loop) and pick (via pointerup) go through here.
  */
 function hitTest(x: number, y: number): number | null {
+  const radius =
+    lastPointerType === 'touch' || lastPointerType === 'pen'
+      ? HIT_RADIUS_TOUCH
+      : HIT_RADIUS;
   let best: number | null = null;
-  let bestDist = HIT_RADIUS;
+  let bestDist = radius;
   for (const i of nodes.keys()) {
     const p = proj[i];
     if (!p || p.z >= FRONT_Z) continue;
+    // Dome mode: vertices at/below the horizon fade band are not interactive.
+    if (horizon !== null && p.y > horizon - HORIZON_MARGIN) continue;
     const d = Math.hypot(p.x - x, p.y - y);
     if (d < bestDist) {
       bestDist = d;
@@ -865,6 +990,10 @@ function onPointerDown(event: PointerEvent) {
   if (!interactive || !canvas) return;
   if (dragCandidate || dragging) return; // one pointer at a time
   const pt = canvasPoint(event);
+  lastPointerType = event.pointerType;
+  // Dome mode: a press at/below the horizon belongs to the page content
+  // below (detail cards), not the sphere — no drag, no capture, no pick.
+  if (horizon !== null && pt.y >= horizon) return;
   pointerX = pt.x;
   pointerY = pt.y;
   pointerOnCanvas = true;
@@ -883,6 +1012,7 @@ function onPointerDown(event: PointerEvent) {
 
 function onPointerMove(event: PointerEvent) {
   if (!interactive) return;
+  lastPointerType = event.pointerType;
   const pt = canvasPoint(event);
   pointerX = pt.x;
   pointerY = pt.y;
@@ -1088,22 +1218,51 @@ export function initScene(el: HTMLCanvasElement) {
   });
 
   window.addEventListener('scene:stage', (event) => {
-    const detail = (event as CustomEvent<StageRect | null>).detail;
-    stage =
-      detail &&
-      typeof detail.left === 'number' &&
-      typeof detail.top === 'number' &&
-      typeof detail.width === 'number' &&
-      typeof detail.height === 'number'
-        ? {
-            left: detail.left,
-            top: detail.top,
-            width: detail.width,
-            height: detail.height,
-          }
-        : null;
-    // The new rect feeds `stateTargets`; the loop lerps cx/cy/R to it.
+    const detail = (event as CustomEvent<Record<string, unknown> | null>).detail;
+    // The front BEFORE this event, to tell whether it changed below.
+    const prevFront = frontDir;
+    if (!detail || typeof detail !== 'object') {
+      // null (or junk): default placement, no horizon, default front.
+      stage = null;
+      horizon = null;
+      frontDir = null;
+    } else {
+      const num = (v: unknown): number | null =>
+        typeof v === 'number' && Number.isFinite(v) ? v : null;
+      // 'width' present → the legacy rect format { left, top, width,
+      // height }; otherwise the dome format { cx, cy, R }. `horizon` and
+      // `front` are optional in either format.
+      if ('width' in detail) {
+        const left = num(detail.left);
+        const top = num(detail.top);
+        const width = num(detail.width);
+        const height = num(detail.height);
+        stage =
+          left !== null && top !== null && width !== null && height !== null
+            ? { kind: 'rect', rect: { left, top, width, height } }
+            : null;
+      } else {
+        const cx = num(detail.cx);
+        const cy = num(detail.cy);
+        const R = num(detail.R);
+        stage =
+          cx !== null && cy !== null && R !== null
+            ? { kind: 'dome', dome: { cx, cy, R } }
+            : null;
+      }
+      horizon = num(detail.horizon);
+      frontDir = parseFront(detail.front);
+    }
+    // The new placement feeds `stateTargets`; the loop lerps cx/cy/R to it.
     applyState(false);
+    // A changed front re-targets an existing selection: the page may publish
+    // the stage before its first `scene:select` (or re-publish it later),
+    // and the selection must end up facing the NEW front — focusing against
+    // the old one would leave the vertex stuck behind the horizon.
+    if (selected !== null && !sameFront(prevFront, frontDir)) {
+      focusVertex(selected);
+      redrawStill();
+    }
   });
 
   window.addEventListener('scene:interactive', (event) => {

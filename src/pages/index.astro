@@ -1,6 +1,7 @@
 ﻿---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import SectionLabel from '../components/SectionLabel.astro';
+import Cross from '../components/Cross.astro';
 import { getCollection, render } from 'astro:content';
 import { contributes } from '../data/contributes';
 import { history } from '../data/history';
@@ -56,6 +57,147 @@ const stackSlot = (index: number): string => `lower:${index + 2}`;
 // Active projects: NOW links to them.
 const activeProjects = projectItems.filter(({ project }) => project.data.active);
 
+// --- Summary cards (the dock under the horizon) -------------------------------
+// One card per node: label (SectionLabel), title, meta and a short summary.
+// All text comes from the existing data — nothing is invented:
+//   me       greeting + the first sentence about 광운대학교 소프트웨어학부
+//   project  the first paragraph of the MDX body, as plain text (links,
+//            emphasis and inline code stripped); meta = period (+ ACTIVE)
+//   stack    meta = FAVOR n · SKILL n; summary =.single/팀/출시/기여 counts
+//   commit   meta = package + short hash; summary = the commit text
+//   history  meta = the date; summary = the text. now = the NOW lead sentence
+//   contact  the three links, inline
+// The card is the single source of `data-slot/label/kind` per node; the
+// detail articles inside the sheet carry only `data-node`.
+const stripMarkdown = (s: string): string =>
+  s
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/\*([^*]+)\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1');
+
+const plainText = (s: string): string =>
+  stripMarkdown(s.replace(/\r?\n/g, ' ')).replace(/\s+/g, ' ').trim();
+
+// The first paragraph of an MDX body (blocks are split on blank lines).
+const firstParagraph = (body: string): string => {
+  const blocks = body.split(/\r?\n[ \t]*\r?\n/);
+  const first = blocks[0] ?? '';
+  return plainText(first);
+};
+
+// `me` card: greeting line + the first sentence about 광운대학교 소프트웨어학부.
+const meSummary = '방문자님 안녕하세요! dev. Woong 입니다. 저는 현재 광운대학교 소프트웨어학부 에서 공부하고 있는 학생입니다.';
+
+// `now` card: the NOW lead sentence (same text as the NOW detail's first p).
+const nowSummary = '저는 현재 광운대학교 소프트웨어학부 에서 공부하고 있는 학생입니다.';
+
+const cardSummary = (id: string): string => {
+  if (id === 'me') return meSummary;
+  if (id === 'now') return nowSummary;
+  const project = projectItems.find(({ project: p }) => `project-${p.id}` === id);
+  if (project) return firstParagraph(project.project.body ?? '');
+  const stackIndex = stacks.findIndex((tech) => `stack-${slugify(tech.name)}` === id);
+  if (stackIndex !== -1) {
+    const metrics = stacks[stackIndex].metrics;
+    const favor = metrics.find((m) => m.label === 'Favor')?.value ?? 0;
+    const skill = metrics.find((m) => m.label === 'Skill')?.value ?? 0;
+    const single = metrics.find((m) => m.label === 'Single projects')?.value ?? 0;
+    const team = metrics.find((m) => m.label === 'Team projects')?.value ?? 0;
+    const releases = metrics.find((m) => m.label === 'Releases')?.value ?? 0;
+    const contributes = metrics.find((m) => m.label === 'Contributes')?.value ?? 0;
+    return `단일 ${single} · 팀 ${team} · 출시 ${releases} · 기여 ${contributes}`;
+  }
+  const commit = commitNodes.find((c) => `commit-${c.name}` === id);
+  if (commit) return plainText(commit.content);
+  const historyIndex = history.findIndex((_, i) => `history-${i}` === id);
+  if (historyIndex !== -1) return plainText(history[historyIndex].body);
+  return '';
+};
+
+const cardMeta = (id: string): string => {
+  if (id === 'me') return 'ME';
+  if (id === 'now') return 'NOW';
+  if (id === 'contact') return 'CONTACT';
+  const project = projectItems.find(({ project: p }) => `project-${p.id}` === id);
+  if (project) {
+    const period = project.project.data.period.trim();
+    return project.project.data.active ? `${period} ACTIVE` : period;
+  }
+  const stackIndex = stacks.findIndex((tech) => `stack-${slugify(tech.name)}` === id);
+  if (stackIndex !== -1) {
+    const metrics = stacks[stackIndex].metrics;
+    const favor = metrics.find((m) => m.label === 'Favor')?.value ?? 0;
+    const skill = metrics.find((m) => m.label === 'Skill')?.value ?? 0;
+    return `FAVOR ${favor} · SKILL ${skill}`;
+  }
+  const commit = commitNodes.find((c) => `commit-${c.name}` === id);
+  if (commit) return `${commit.packageName} · ${commit.name}`;
+  const historyIndex = history.findIndex((_, i) => `history-${i}` === id);
+  if (historyIndex !== -1) return history[historyIndex].title;
+  return '';
+};
+
+// CONTACT card: the three links, inline as the summary.
+const contactLinks = [
+  { href: 'https://github.com/wjlee611', external: true, text: 'GitHub ↗' },
+  { href: '/blog', external: false, text: 'Blog →' },
+  { href: '/rss.xml', external: false, text: 'RSS' },
+];
+
+// The SectionLabel text of a card, per group and entry index — the same
+// strings the detail articles use.
+const cardLabel = (groupLabel: string, nodeIndex: number): string => {
+  switch (groupLabel) {
+    case 'ME':
+      return 'ME';
+    case 'PROJECTS':
+      return `PROJECT ${pad2(nodeIndex + 1)}/${pad2(projects.length)}`;
+    case 'STACK':
+      return `STACK ${pad2(nodeIndex + 1)}/${pad2(stacks.length)}`;
+    case 'CONTRIBUTIONS':
+      return `CONTRIBUTIONS ${pad2(nodeIndex + 1)}/${pad2(commitNodes.length)}`;
+    case 'HISTORY':
+      return nodeIndex < history.length
+        ? `HISTORY ${pad2(nodeIndex + 1)}/${pad2(history.length)}`
+        : 'NOW';
+    default:
+      return 'CONTACT';
+  }
+};
+
+// `data-slot/label/kind` per node — the card is their single source; the
+// page script resolves the slots from these attributes.
+const cardAttrs = (
+  groupLabel: string,
+  nodeIndex: number,
+): { slot: string; label: string; kind: string } => {
+  switch (groupLabel) {
+    case 'ME':
+      return { slot: 'top', label: 'ME', kind: 'major' };
+    case 'CONTACT':
+      return { slot: 'bottom', label: 'CONTACT', kind: 'major' };
+    case 'PROJECTS': {
+      const p = projectItems[nodeIndex].project;
+      return {
+        slot: projectSlot(p.data.order),
+        label: `P/${pad2(p.data.order)} ${p.data.name}`,
+        kind: 'major',
+      };
+    }
+    case 'STACK':
+      return { slot: stackSlot(nodeIndex), label: `S/ ${stacks[nodeIndex].name}`, kind: 'major' };
+    case 'CONTRIBUTIONS':
+      return { slot: `flutter:${nodeIndex}`, label: commitNodes[nodeIndex].name, kind: 'minor' };
+    case 'HISTORY':
+      return nodeIndex < history.length
+        ? { slot: `band:${nodeIndex}`, label: history[nodeIndex].title, kind: 'minor' }
+        : { slot: 'band:9', label: 'NOW', kind: 'minor' };
+    default:
+      return { slot: '', label: '', kind: 'major' };
+  }
+};
+
 // Index entries per group (also the keyboard order: the panel articles are
 // rendered in this exact order).
 const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
@@ -94,53 +236,176 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
 
 <BaseLayout title="웅덩이" scene="portfolio">
   <div class="pf">
-    <!-- Index lane: per group a label + a rail of `#id` links. Without JS the
-         links are plain anchors (they scroll to the stacked articles). -->
-    <nav class="pf-index" aria-label="포트폴리오 목차">
-      {
-        groups.map((group, groupIndex) => (
-          <>
-            <p class="label-mono">{`${pad2(groupIndex + 1)} — ${group.label}`}</p>
-            <ul class="rail">
-              {group.nodes.map((node) => (
-                <li class="rail-item">
-                  <a class="rail-head rail-row group" href={`#${node.id}`} data-node={node.id}>
-                    <span class="node" aria-hidden="true"></span>
-                    <span class="rail-title">{node.title}</span>
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </>
-        ))
-      }
-    </nav>
-
-    <!-- The stage: an empty block the persisted canvas draws the sphere in
-         (scene:stage). Pointer events pass through to the canvas. -->
+    <!-- The dome area: the persisted canvas draws the sphere above the
+         horizon (scene:stage). This block reserves the space and marks the
+         dome's geometry; pointer events pass through to the canvas. -->
     <div class="pf-stage" aria-hidden="true"></div>
 
-    <!-- Panel lane: one article per node, rendered in index order. The
-         articles live in a `.pf-scroll` wrapper rather than directly in
-         the panel: at >= 80rem the wrapper is the scroll container, so
-         the panel box itself never clips — the anchor dot is centred on
-         the M frame line and half of it hangs outside the lane's left
-         edge (see global.css). -->
-    <section class="pf-panel" aria-live="polite">
-      <span class="node is-filled pf-anchor" aria-hidden="true"></span>
-      <div class="pf-scroll">
+    <!-- The horizon: a full-viewport layout dash cutting the dome (its
+         height is --pf-horizon of main). Two + crosses mark where it meets
+         the column rails (>= 40rem, like Divider.astro). -->
+    <span class="pf-horizon dash-x dash-x--frame" aria-hidden="true"></span>
+    <Cross x="left" y="top" class="cross--pf-horizon" />
+    <Cross x="right" y="top" class="cross--pf-horizon" />
+
+    <!-- Index: the vertical quick-access rail — per group a label + one
+         link per node, scrolled by the page script to keep the selection
+         centred. Without JS it is a plain list in the column. -->
+    <nav class="pf-index" aria-label="포트폴리오 목차">
+      <div class="pf-index-scroll">
+        {
+          groups.map((group) => (
+            <>
+              <p class="label-mono pf-index-group">{group.label}</p>
+              <ul>
+                {group.nodes.map((node) => (
+                  <li>
+                    <a class="pf-index-link" href={`#${node.id}`} data-node={node.id}>
+                      <span class="node" aria-hidden="true"></span>
+                      <span>{node.title}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ))
+        }
+      </div>
+    </nav>
+
+    <!-- Dock: one summary card per node (below the horizon). With JS only
+         the selected card shows; its SectionLabel dot is the anchor of the
+         scene's accent line. Without JS the dock is hidden entirely. -->
+    <section class="pf-dock" aria-live="polite">
+      {
+        groups.map((group) =>
+          group.nodes.map((node, nodeIndex) => {
+            const attrs = cardAttrs(group.label, nodeIndex);
+            const icon =
+              group.label === 'PROJECTS' ? projectItems[nodeIndex].project.data.icon : undefined;
+            // The meta line is omitted when it would just repeat the title
+            // (ME/"ME", NOW/"NOW", CONTACT/"CONTACT", history dates equal to
+            // their titles) or is empty.
+            const meta = cardMeta(node.id);
+            const showMeta = meta !== '' && meta !== node.title;
+            return (
+              <article
+                class="pf-card"
+                data-node={node.id}
+                data-slot={attrs.slot}
+                data-label={attrs.label}
+                data-kind={attrs.kind}
+              >
+                <div class="pf-label-row">
+                  <SectionLabel label={cardLabel(group.label, nodeIndex)} class="min-w-0 flex-1" />
+                  <button
+                    class="pf-expand"
+                    type="button"
+                    aria-label="자세히 보기"
+                    aria-controls="pf-sheet"
+                    aria-expanded="false"
+                  >
+                    {/* Two diagonal arrows pointing out of the box corners. */}
+                    <svg
+                      width="16"
+                      height="16"
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.5"
+                      aria-hidden="true"
+                    >
+                      <path d="M9.5 2.5h4v4" />
+                      <path d="M13.5 2.5 9 7" />
+                      <path d="M6.5 13.5h-4v-4" />
+                      <path d="M2.5 13.5 7 9" />
+                    </svg>
+                  </button>
+                </div>
+                <h2>
+                  {icon && (
+                    <img
+                      src={icon}
+                      alt={node.title}
+                      width={28}
+                      height={28}
+                      loading="lazy"
+                    />
+                  )}
+                  {node.title}
+                </h2>
+                {showMeta && (
+                  <p class="pf-meta label-mono">{meta}</p>
+                )}
+                {node.id === 'contact' ? (
+                  <p class="pf-summary">
+                    {contactLinks.map((link, linkIndex) => (
+                      <>
+                        {linkIndex > 0 && <span aria-hidden="true"> · </span>}
+                        <a
+                          href={link.href}
+                          target={link.external ? '_blank' : undefined}
+                          rel={link.external ? 'noopener' : undefined}
+                          class="text-accent hover:text-accent-hover"
+                        >
+                          {link.text}
+                        </a>
+                      </>
+                    ))}
+                  </p>
+                ) : (
+                  <p class="pf-summary">{cardSummary(node.id)}</p>
+                )}
+              </article>
+            );
+          }),
+        )
+      }
+    </section>
+  </div>
+
+  <!-- Full-screen detail sheet: the full content of every node, stacked
+       (only the active one shows with JS). Slides up from the expand
+       button; the back button / browser back / device back close it.
+       Rendered through BaseLayout's `overlay` slot — a sibling AFTER
+       <main>, not inside it: main's view-transition-name (from
+       transition:animate) makes it a stacking context, so a fixed sheet
+       inside main could not paint above the sticky header (z-50). With JS
+       the sheet is position:fixed over everything; without JS it stays an
+       ordinary block between main and the footer (see global.css). -->
+  <div
+    id="pf-sheet"
+    class="pf-sheet"
+    slot="overlay"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="pf-sheet-title"
+    inert
+  >
+      <div class="pf-sheet-bar">
+        <button class="pf-back" type="button" aria-label="뒤로">
+          {/* Left arrow. */}
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            aria-hidden="true"
+          >
+            <path d="M13.5 8h-11" />
+            <path d="M7.5 3.5 3 8l4.5 4.5" />
+          </svg>
+        </button>
+        <p id="pf-sheet-title" class="label-mono"></p>
+      </div>
+      <div class="pf-sheet-body">
       {
         groups.map((group, groupIndex) => {
           if (group.label === 'ME') {
             return (
-              <article
-                id="me"
-                class="pf-item"
-                data-node="me"
-                data-slot="top"
-                data-label="ME"
-                data-kind="major"
-              >
+              <article id="me" class="pf-detail" data-node="me">
                 <SectionLabel label="ME" />
                 <h2 class="mt-4 text-2xl font-bold">Hello world!</h2>
                 <div class="pf-intro mt-6 flex flex-col gap-8 sm:flex-row">
@@ -217,11 +482,8 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
                 {projectItems.map(({ project, Content }, orderIndex) => (
                   <article
                     id={`project-${project.id}`}
-                    class="pf-item"
+                    class="pf-detail"
                     data-node={`project-${project.id}`}
-                    data-slot={projectSlot(project.data.order)}
-                    data-label={`P/${pad2(project.data.order)} ${project.data.name}`}
-                    data-kind="major"
                   >
                     <SectionLabel
                       label={`PROJECT ${pad2(orderIndex + 1)}/${pad2(projects.length)}`}
@@ -259,11 +521,8 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
                 {stacks.map((tech, techIndex) => (
                   <article
                     id={`stack-${slugify(tech.name)}`}
-                    class="pf-item"
+                    class="pf-detail"
                     data-node={`stack-${slugify(tech.name)}`}
-                    data-slot={stackSlot(techIndex)}
-                    data-label={`S/ ${tech.name}`}
-                    data-kind="major"
                   >
                     <SectionLabel label={`STACK ${pad2(techIndex + 1)}/${pad2(stacks.length)}`} />
                     <h2 class="mt-4 text-2xl font-bold">{tech.name}</h2>
@@ -331,11 +590,8 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
                 {commitNodes.map((commit, commitIndex) => (
                   <article
                     id={`commit-${commit.name}`}
-                    class="pf-item"
+                    class="pf-detail"
                     data-node={`commit-${commit.name}`}
-                    data-slot={`flutter:${commitIndex}`}
-                    data-label={commit.name}
-                    data-kind="minor"
                   >
                     <SectionLabel label={`CONTRIBUTIONS ${pad2(commitIndex + 1)}/${pad2(commitNodes.length)}`} />
                     <h2 class="mt-4 text-2xl font-bold">
@@ -377,11 +633,8 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
                   return (
                     <article
                       id={`history-${historyIndex}`}
-                      class="pf-item"
+                      class="pf-detail"
                       data-node={`history-${historyIndex}`}
-                      data-slot={`band:${historyIndex}`}
-                      data-label={item.title}
-                      data-kind="minor"
                     >
                       <SectionLabel label={`HISTORY ${pad2(historyIndex + 1)}/${pad2(history.length)}`} />
                       <h2 class="mt-4 text-2xl font-bold">{item.title}</h2>
@@ -406,14 +659,7 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
                     </article>
                   );
                 })}
-                <article
-                  id="now"
-                  class="pf-item"
-                  data-node="now"
-                  data-slot="band:9"
-                  data-label="NOW"
-                  data-kind="minor"
-                >
+                <article id="now" class="pf-detail" data-node="now">
                   <SectionLabel label="NOW" />
                   <h2 class="mt-4 text-2xl font-bold">NOW</h2>
                   <div class="mt-4 flex flex-col gap-4 text-sm">
@@ -446,14 +692,7 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
           }
           // CONTACT
           return (
-            <article
-              id="contact"
-              class="pf-item"
-              data-node="contact"
-              data-slot="bottom"
-              data-label="CONTACT"
-              data-kind="major"
-            >
+            <article id="contact" class="pf-detail" data-node="contact">
               <SectionLabel label="CONTACT" />
               <h2 class="mt-4 text-2xl font-bold">CONTACT</h2>
               <ul class="mt-6 flex flex-col gap-3 text-sm sm:flex-row sm:gap-5">
@@ -489,34 +728,36 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
         })
       }
       </div>
-    </section>
-  </div>
+    </div>
 </BaseLayout>
 
 <script>
-  // Portfolio page script (P2): the constellation page — index + stage +
-  // panel. Runs on `astro:page-load` only while `.pf` exists and cleans
-  // everything up on `astro:before-swap` (the DOM is swapped on every
-  // ClientRouter navigation).
+  // Portfolio page script (P3b): the dome page — the sphere is drawn above
+  // a horizon line; around it sit an index rail, a dock of summary cards
+  // and a full-screen detail sheet. Runs on `astro:page-load` only while
+  // `.pf` exists and cleans everything up on `astro:before-swap` (the DOM
+  // is swapped on every ClientRouter navigation).
   //
   // The scene (src/scripts/scene.ts) owns the canvas; this script only
   // publishes the node set (scene:nodes), drives selection (scene:select),
-  // highlights (scene:highlight), the stage rect (scene:stage), the anchor
-  // point (scene:anchor) and the interactivity gate (scene:interactive),
-  // and reacts to scene:hover / scene:pick.
+  // highlights (scene:highlight), the dome placement (scene:stage), the
+  // anchor point (scene:anchor) and the interactivity gate
+  // (scene:interactive), and reacts to scene:hover / scene:pick.
 
   import {
     buildGeometry,
     constellationSlots,
   } from '../scripts/scene-geometry.ts';
 
-  /** One portfolio node: article + index link + resolved vertex. */
+  /** One portfolio node: summary card + detail article + index link +
+   *  resolved vertex. */
   interface PfNode {
     id: string;
     vertex: number;
     label: string;
     kind: 'major' | 'minor';
-    article: HTMLElement;
+    card: HTMLElement;
+    detail: HTMLElement;
     link: HTMLAnchorElement | null;
   }
 
@@ -561,40 +802,59 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
   const setup = () => {
     const pf = document.querySelector<HTMLElement>('.pf');
     if (!pf) return;
-    const stage = pf.querySelector<HTMLElement>('.pf-stage');
-    const panel = pf.querySelector<HTMLElement>('.pf-panel');
-    const anchor = pf.querySelector<HTMLElement>('.pf-anchor');
-    if (!stage || !panel || !anchor) return;
-    // The scroll container is the wrapper inside the panel, not the panel
-    // itself (the panel must stay unclipped so the anchor dot — centred on
-    // the M frame line, half of it outside the lane edge — shows in full;
-    // see global.css). Fall back to the panel if the wrapper is missing.
-    const scrollBox = panel.querySelector<HTMLElement>('.pf-scroll') ?? panel;
-    const indexEl = pf.querySelector<HTMLElement>('.pf-index');
-    // Layout mode and motion preference, read live at sync/select time:
-    // >= 80rem is the three-lane layout, below it the chip rail / flow.
-    const wide = window.matchMedia('(min-width: 80rem)');
+    const main = pf.closest('main');
+    const indexScroll = pf.querySelector<HTMLElement>('.pf-index-scroll');
+    // The sheet lives OUTSIDE .pf (BaseLayout's `overlay` slot, a sibling
+    // after <main> — see the markup comment), so its lookups are document
+    // scoped. There is exactly one of each on this page.
+    const sheet = document.querySelector<HTMLElement>('.pf-sheet');
+    const sheetBody = document.querySelector<HTMLElement>('.pf-sheet-body');
+    const sheetTitle = document.querySelector<HTMLElement>('#pf-sheet-title');
+    const backBtn = document.querySelector<HTMLElement>('.pf-back');
+    if (!main || !indexScroll || !sheet || !sheetBody || !sheetTitle || !backBtn) {
+      return;
+    }
+    // Motion preference, read live at sync/select time.
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    // The horizon ratio comes from CSS (--pf-horizon on main, a percentage —
+    // 58%, or 54% below 40rem); read live at every stage publish so a resize
+    // across the breakpoint picks up the new value. The fallback matches the
+    // stylesheet's 58%.
+    const horizonRatio = () => {
+      const v = getComputedStyle(main).getPropertyValue('--pf-horizon').trim();
+      const n = parseFloat(v);
+      return v.endsWith('%') && Number.isFinite(n) ? n / 100 : 0.58;
+    };
 
-    const articles = Array.from(pf.querySelectorAll<HTMLElement>('article.pf-item'));
+    const cards = Array.from(pf.querySelectorAll<HTMLElement>('article.pf-card'));
+    const details = Array.from(sheet.querySelectorAll<HTMLElement>('article.pf-detail'));
     const links = Array.from(
       pf.querySelectorAll<HTMLAnchorElement>('.pf-index a[data-node]'),
     );
+    const expandButtons = Array.from(
+      pf.querySelectorAll<HTMLButtonElement>('.pf-expand'),
+    );
 
-    // --- nodes: resolve every article's slot to a vertex --------------------
+    // --- nodes: resolve every card's slot to a vertex -------------------------
+    // The card is the single source of data-slot/label/kind; the detail
+    // article inside the sheet only carries data-node.
     const slots = constellationSlots(buildGeometry());
     const nodes: PfNode[] = [];
     const byId = new Map<string, PfNode>();
     const byVertex = new Map<number, PfNode>();
-    for (const article of articles) {
-      const id = article.id;
-      const vertex = resolveSlot(article.dataset.slot ?? '', slots);
+    for (const card of cards) {
+      const id = card.dataset.node ?? '';
+      if (!id) continue;
+      const detail = details.find((d) => d.dataset.node === id);
+      if (!detail) continue;
+      const vertex = resolveSlot(card.dataset.slot ?? '', slots);
       const node: PfNode = {
         id,
         vertex,
-        label: article.dataset.label ?? id,
-        kind: article.dataset.kind === 'minor' ? 'minor' : 'major',
-        article,
+        label: card.dataset.label ?? id,
+        kind: card.dataset.kind === 'minor' ? 'minor' : 'major',
+        card,
+        detail,
         link: links.find((link) => link.dataset.node === id) ?? null,
       };
       nodes.push(node);
@@ -603,7 +863,7 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
     }
 
     // Publish the node set to the scene (its labels + hover/pick hit-testing
-    // are driven by this list): vertex/label/kind per article, straight from
+    // are driven by this list): vertex/label/kind per card, straight from
     // the data-label / data-kind attributes resolved above.
     window.dispatchEvent(
       new CustomEvent('scene:nodes', {
@@ -614,7 +874,14 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
     );
 
     // --- bookkeeping: everything registered here is removed on teardown ------
-    const listeners: { el: EventTarget; type: string; fn: EventListener }[] = [];
+    // Options are stored too: removeEventListener needs the same capture
+    // flag the listener was added with (the popstate listener uses capture).
+    const listeners: {
+      el: EventTarget;
+      type: string;
+      fn: EventListener;
+      options?: AddEventListenerOptions;
+    }[] = [];
     const on = (
       el: EventTarget,
       type: string,
@@ -622,64 +889,88 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
       options?: AddEventListenerOptions,
     ) => {
       el.addEventListener(type, fn, options);
-      listeners.push({ el, type, fn });
+      listeners.push({ el, type, fn, options });
     };
     let rafId = 0;
     let rafPending = false;
 
-    // --- stage + anchor sync (rAF-throttled) ----------------------------------
+    // --- sheet state ------------------------------------------------------------
+    // The sheet is open while it carries .is-open; while closed it is
+    // inert (the markup ships it inert; openSheet/closeSheet toggle it).
+    const sheetIsOpen = () => sheet.classList.contains('is-open');
+
+    // --- stage placement (synchronous) ------------------------------------------
+    // The dome: the sphere's centre sits ON the horizon line (cy = h), so
+    // only the part above it is drawn and interactive; R is capped by the
+    // dome's height (0.86 × it) and by the viewport width (0.75 × — 0.95 ×
+    // below 640px, where the narrower viewport would otherwise leave the
+    // dome tiny). Focused vertices rotate towards `front` — [0, -0.5,
+    // -0.866], 30° above the horizon — so the selection lands above the line.
+    //
+    // Published SYNCHRONOUSLY at setup, BEFORE the first `scene:select`:
+    // the engine focuses a selection against the front carried by the latest
+    // `scene:stage`, so a stage that arrives only later (the throttled sync)
+    // would leave the first selection facing the default front [0, 0, -1]
+    // instead of the dome's.
+    const publishStage = () => {
+      const m = main.getBoundingClientRect();
+      const h = m.top + m.height * horizonRatio();
+      const R = Math.min(
+        0.86 * (h - m.top),
+        (window.innerWidth < 640 ? 0.95 : 0.75) * window.innerWidth,
+      );
+      window.dispatchEvent(
+        new CustomEvent('scene:stage', {
+          detail: {
+            cx: window.innerWidth / 2,
+            cy: h,
+            R,
+            horizon: h,
+            front: [0, -0.5, -0.866],
+          },
+        }),
+      );
+    };
+
+    // --- stage + anchor sync (rAF-throttled) ------------------------------------
+    // Re-publishes the stage and recomputes the anchor on resize, on scroll
+    // and after select. The anchor point the selection line ends at is the
+    // ACTIVE card's TOP EDGE, directly above the label dot: the opaque card
+    // covers the canvas, so a line ending at the dot itself would disappear
+    // behind the card. A 1px accent connector drawn inside the card (CSS
+    // ::before, positioned by the --connector-x/--connector-h custom
+    // properties set here) joins the card's top edge down to the dot, so
+    // point and line meet exactly (±0.5px). Null while the sheet is open
+    // (the card is covered) or when the dot is outside the viewport.
     const syncStageAnchor = () => {
       if (rafPending) return;
       rafPending = true;
       rafId = requestAnimationFrame(() => {
         rafPending = false;
-        const stageRect = stage.getBoundingClientRect();
-        window.dispatchEvent(
-          new CustomEvent('scene:stage', {
-            detail: {
-              left: stageRect.left,
-              top: stageRect.top,
-              width: stageRect.width,
-              height: stageRect.height,
-            },
-          }),
-        );
-        // The anchor point the selection line ends at. It follows the
-        // ACTIVE article's SectionLabel dot: at >= 80rem the .pf-anchor dot
-        // is glued to that dot's centre height and sits on the M frame line
-        // (x = panel left edge - 0.5px, the line's centre); below 80rem
-        // .pf-anchor is hidden and the point is the SectionLabel dot itself.
-        // Null when the panel is hidden, or when the label dot is outside
-        // the panel's visible area (>= 80rem) / the viewport (< 80rem).
+        publishStage();
         let point: { x: number; y: number } | null = null;
-        if (panel.offsetParent !== null) {
-          const active = nodes.find((n) =>
-            n.article.classList.contains('is-active'),
-          );
-          // Every article starts with its SectionLabel row; the dot is the
+        if (!sheetIsOpen()) {
+          const active = nodes.find((n) => n.card.classList.contains('is-active'));
+          // The card starts with its SectionLabel row; the dot is the
           // small circle at its start (the only .node in that row).
-          const dot = active?.article.firstElementChild?.querySelector<HTMLElement>('.node');
-          if (dot) {
+          const dot = active?.card.querySelector<HTMLElement>('.pf-label-row .node');
+          if (active && dot) {
             const dotRect = dot.getBoundingClientRect();
-            const dotCy = dotRect.top + dotRect.height / 2;
-            if (wide.matches) {
-              const panelRect = panel.getBoundingClientRect();
-              const viewRect = scrollBox.getBoundingClientRect();
-              const onLabel = dotCy >= viewRect.top && dotCy <= viewRect.bottom;
-              anchor.style.display = onLabel ? '' : 'none';
-              if (onLabel) {
-                // Inline top relative to .pf-panel. The panel itself does
-                // not scroll (the .pf-scroll wrapper does), so the dot's
-                // live rect already carries the scroll offset — no scrollTop
-                // correction needed here.
-                anchor.style.top = `${dotCy - panelRect.top - anchor.offsetHeight / 2}px`;
-                point = { x: panelRect.left - 0.5, y: dotCy };
-              }
-            } else {
-              point =
-                dotRect.bottom >= 0 && dotRect.top <= window.innerHeight
-                  ? { x: dotRect.left + dotRect.width / 2, y: dotCy }
-                  : null;
+            if (dotRect.bottom >= 0 && dotRect.top <= window.innerHeight) {
+              const cardRect = active.card.getBoundingClientRect();
+              const dotCx = dotRect.left + dotRect.width / 2;
+              point = { x: dotCx, y: cardRect.top + 0.5 };
+              // Connector geometry relative to the card's box: the dot's
+              // centre x (the CSS subtracts half the 1px line) and the
+              // distance from the card's top to the dot's top edge.
+              active.card.style.setProperty(
+                '--connector-x',
+                `${dotCx - cardRect.left}px`,
+              );
+              active.card.style.setProperty(
+                '--connector-h',
+                `${dotRect.top - cardRect.top}px`,
+              );
             }
           }
         }
@@ -711,31 +1002,21 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
       { passive: true },
     );
 
-    // --- chip rail centring ------------------------------------------------------
-    // Keeps the selected chip centred in the horizontal chip rail (< 80rem
-    // wide). Runs on selection change (smooth, unless reduced motion), on
-    // initial load, and when the layout switches into chip mode (the latter
-    // two with 'auto'). Manual scrollTo on the rail only — scrollIntoView
-    // would scroll the page as well. Rect deltas rather than offsetLeft:
-    // the chip's offsetParent is <main>, not the rail.
-    const centerChip = (behavior: ScrollBehavior) => {
-      if (wide.matches || !indexEl) return;
-      const active = nodes.find((n) => n.article.classList.contains('is-active'));
+    // --- index rail centring ------------------------------------------------------
+    // Keeps the selected entry centred in the vertical index rail. Runs on
+    // selection change (smooth, unless reduced motion), on initial load and
+    // on resize ('auto'). Manual scrollTo on the rail only — scrollIntoView
+    // would scroll the page as well. offsetTop is measured from the scroll
+    // container (position: relative in CSS), so it is scroll-independent.
+    const centerIndex = (behavior: ScrollBehavior) => {
+      const active = nodes.find((n) => n.card.classList.contains('is-active'));
       const link = active?.link;
       if (!link) return;
-      const railRect = indexEl.getBoundingClientRect();
-      const chipRect = link.getBoundingClientRect();
-      const target =
-        indexEl.scrollLeft +
-        (chipRect.left - railRect.left) -
-        indexEl.clientWidth / 2 +
-        chipRect.width / 2;
-      indexEl.scrollTo({ left: Math.max(0, target), behavior });
+      indexScroll.scrollTo({
+        top: link.offsetTop - indexScroll.clientHeight / 2 + link.offsetHeight / 2,
+        behavior,
+      });
     };
-    // Crossing INTO chip mode (e.g. a narrow window resize): centre once.
-    on(wide, 'change', () => {
-      if (!wide.matches) centerChip('auto');
-    });
 
     // --- selection -------------------------------------------------------------
     const select = (
@@ -745,17 +1026,20 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
       const node = byId.get(id);
       if (!node) return;
       for (const other of nodes) {
-        other.article.classList.toggle('is-active', other === node);
+        other.card.classList.toggle('is-active', other === node);
+        other.detail.classList.toggle('is-active', other === node);
       }
       for (const link of links) {
         if (link.dataset.node === id) link.setAttribute('aria-current', 'true');
         else link.removeAttribute('aria-current');
       }
-      // Below 80rem the index is a horizontal chip rail: keep the
-      // selected chip centred in it.
-      centerChip(reducedMotion.matches ? 'auto' : 'smooth');
-      scrollBox.scrollTop = 0;
-      if (opts.push) history.replaceState(null, '', `#${id}`);
+      // Keep the selected entry centred in the vertical index rail.
+      centerIndex(reducedMotion.matches ? 'auto' : 'smooth');
+      // Never write null into history state: Astro's ClientRouter stores
+      // { index, scrollX, scrollY } there and ignores popstate entries
+      // whose state is null — a null would break the browser back button
+      // after leaving the portfolio. Spread whatever is there.
+      if (opts.push) history.replaceState({ ...history.state }, '', `#${id}`);
       window.dispatchEvent(
         new CustomEvent('scene:select', {
           detail: { vertex: node.vertex, focus: opts.focus !== false },
@@ -764,16 +1048,106 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
       syncStageAnchor();
     };
 
+    // --- full-screen detail sheet --------------------------------------------
+    // The sheet slides up over the whole viewport and shows the full detail
+    // of the selected node. History drives it: opening pushes a same-URL
+    // entry carrying `pfSheet: <id>`; the capture-phase popstate listener
+    // (registered below, ahead of Astro's own popstate handler) closes the
+    // sheet on browser back, or swaps its content on forward into another
+    // sheet entry.
+    const showDetail = (id: string) => {
+      for (const node of nodes) {
+        node.detail.classList.toggle('is-active', node.id === id);
+      }
+    };
+
+    const openSheet = (opts: { push?: boolean; animate?: boolean } = {}) => {
+      const active = nodes.find((n) => n.card.classList.contains('is-active'));
+      if (!active) return;
+      if (opts.push !== false) {
+        // A same-URL entry carrying the sheet state: browser back lands on
+        // an entry without `pfSheet` and the popstate handler closes.
+        history.pushState({ ...history.state, pfSheet: active.id }, '', location.href);
+      }
+      if (opts.animate === false) {
+        // No slide (page-load restore): commit the open state with the
+        // transition off, force the style flush, then re-enable it — the
+        // browser has already seen the final state, so removing the class
+        // cannot start a transition.
+        sheet.classList.add('no-anim');
+        sheet.classList.add('is-open');
+        void sheet.offsetWidth;
+        sheet.classList.remove('no-anim');
+      } else {
+        sheet.classList.add('is-open');
+      }
+      sheet.removeAttribute('inert');
+      sheetTitle.textContent = active.label;
+      showDetail(active.id);
+      sheetBody.scrollTop = 0;
+      for (const btn of expandButtons) {
+        const card = btn.closest<HTMLElement>('article.pf-card');
+        btn.setAttribute('aria-expanded', String(card === active.card));
+      }
+      document.documentElement.style.overflow = 'hidden';
+      backBtn.focus();
+      // The card is covered by the sheet — the anchor line goes away.
+      window.dispatchEvent(new CustomEvent('scene:anchor', { detail: null }));
+    };
+
+    const closeSheet = (opts: { focus?: boolean } = {}) => {
+      if (!sheetIsOpen()) return;
+      const active = nodes.find((n) => n.card.classList.contains('is-active'));
+      sheet.classList.remove('is-open', 'no-anim');
+      sheet.setAttribute('inert', '');
+      document.documentElement.style.overflow = '';
+      for (const btn of expandButtons) btn.setAttribute('aria-expanded', 'false');
+      // Focus returns to the active card's expand button.
+      if (opts.focus !== false) {
+        active?.card.querySelector<HTMLElement>('.pf-expand')?.focus();
+      }
+      // The anchor line points at the card again.
+      syncStageAnchor();
+    };
+
+    const requestCloseSheet = () => {
+      // If opening pushed its own entry, browser back closes it (the
+      // popstate handler below runs the actual close); otherwise close
+      // directly.
+      if (history.state && typeof history.state.pfSheet === 'string') {
+        history.back();
+        return;
+      }
+      closeSheet();
+    };
+
+    // Publish the dome's placement SYNCHRONOUSLY, before the first select:
+    // the engine focuses a selection against the front carried by the latest
+    // `scene:stage`, so the page's front ([0, -0.5, -0.866]) must already be
+    // set when `scene:select` fires — otherwise the first selection faces
+    // the default front [0, 0, -1] and lands at the horizon centre.
+    publishStage();
+
     // Initial selection: the hash if it names a node, else `me`.
     const hashId = location.hash.slice(1);
     select(byId.has(hashId) ? hashId : 'me', { push: false });
-    // Initial load in chip mode: centre the active chip ('auto' — the page
-    // just loaded). At >= 80rem a hash makes the browser jump to the
-    // article id; the stage IS the page there, so undo the scroll. Below
-    // 80rem the article sits below the stage and the native jump on load
-    // is useful — keep it (a hashchange mid-session still restores).
-    if (!wide.matches) centerChip('auto');
-    if (wide.matches && location.hash !== '') window.scrollTo(0, 0);
+    // Centre the active entry ('auto' — the page just loaded).
+    centerIndex('auto');
+    // A hash on load would make the browser jump to the detail article —
+    // which lives inside the (hidden) sheet; the dome page never needs
+    // that jump, so undo it.
+    if (location.hash !== '') window.scrollTo(0, 0);
+    // Coming back from another page into a sheet entry: the history entry
+    // carries `pfSheet` — select that node and open the sheet without
+    // animation (the page just loaded) and without pushing.
+    const restoredSheet =
+      history.state && typeof history.state.pfSheet === 'string'
+        ? history.state.pfSheet
+        : null;
+    if (restoredSheet && byId.has(restoredSheet)) {
+      select(restoredSheet, { focus: false, push: false });
+      openSheet({ push: false, animate: false });
+    }
 
     // --- index interactions ------------------------------------------------------
     for (const link of links) {
@@ -802,8 +1176,8 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
     }
 
     // Group labels: hover highlights every vertex of the group.
-    for (const label of pf.querySelectorAll<HTMLElement>('.pf-index p.label-mono')) {
-      const rail = label.nextElementSibling; // the <ul class="rail"> of the group
+    for (const label of pf.querySelectorAll<HTMLElement>('.pf-index-group')) {
+      const rail = label.nextElementSibling; // the group's <ul>
       on(label, 'mouseenter', () => {
         if (!rail) return;
         const vertices = Array.from(
@@ -839,6 +1213,9 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
     on(window, 'scene:pick', onScenePick);
 
     // --- keyboard ------------------------------------------------------------------
+    // While the sheet is open only Escape is handled (it closes the sheet);
+    // while it is closed the arrows walk the nodes and Escape selects
+    // `me`, as before.
     const onKeydown = (event: KeyboardEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       const target = event.target as HTMLElement | null;
@@ -850,14 +1227,16 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
       ) {
         return;
       }
-      const current = nodes.findIndex((node) =>
-        node.article.classList.contains('is-active'),
-      );
       if (event.key === 'Escape') {
         event.preventDefault();
-        select('me', { push: true });
+        if (sheetIsOpen()) requestCloseSheet();
+        else select('me', { push: true });
         return;
       }
+      if (sheetIsOpen()) return;
+      const current = nodes.findIndex((node) =>
+        node.card.classList.contains('is-active'),
+      );
       let next = -1;
       if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
         next = (current + 1) % nodes.length;
@@ -875,60 +1254,126 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
     // URL-bar edits and back/forward between hashes: select the node the
     // new hash names, if it is one of ours. select() skips its replaceState
     // here (push defaults to false), so the two cannot feed each other.
-    // The browser also jumps to the article id — restore the remembered
-    // document scroll (at >= 80rem the header would cover the index lane)
-    // and put the panel's scroll container back at its top.
+    // The browser may also jump to the detail id (which lives in the
+    // sheet) — restore the remembered document scroll.
     on(window, 'hashchange', () => {
       const id = location.hash.slice(1);
       if (!byId.has(id)) return;
       select(id);
       window.scrollTo(lastScroll.x, lastScroll.y);
-      scrollBox.scrollTop = 0;
     });
 
-    // --- in-article links to other nodes --------------------------------------------
-    // Links inside the panel that point at `#<node-id>` (NOW → projects,
-    // history prev/next, Flutter → commits) select instead of jumping.
-    on(panel, 'click', (event) => {
+    // --- expand buttons / back button -------------------------------------------
+    // The expand button of the active card opens the sheet on that node.
+    for (const btn of expandButtons) {
+      const card = btn.closest<HTMLElement>('article.pf-card');
+      const id = card?.dataset.node ?? '';
+      on(btn, 'click', () => {
+        if (!id || sheetIsOpen()) return;
+        // Only the active card is visible, so this re-selects its own node
+        // (keeps the hash in sync); then the sheet slides up.
+        select(id, { push: true });
+        openSheet();
+      });
+    }
+    on(backBtn, 'click', requestCloseSheet);
+
+    // --- popstate: the sheet rides history ---------------------------------------
+    // Registered with capture so it runs BEFORE Astro's own popstate
+    // handler: a popstate that only concerns the sheet is consumed here
+    // (stopImmediatePropagation); real navigations pass through to the
+    // router untouched.
+    on(
+      window,
+      'popstate',
+      (event: Event) => {
+        const state = (event as PopStateEvent).state as { pfSheet?: unknown } | null;
+        const pfSheet =
+          state && typeof state.pfSheet === 'string' ? state.pfSheet : undefined;
+        if (sheetIsOpen() && pfSheet === undefined) {
+          // Browser back out of the sheet entry: close, don't navigate.
+          event.stopImmediatePropagation();
+          closeSheet();
+          return;
+        }
+        if (pfSheet !== undefined && byId.has(pfSheet)) {
+          // Forward into a sheet entry: select the node (no re-focus) and
+          // open the sheet in place, without pushing.
+          event.stopImmediatePropagation();
+          select(pfSheet, { focus: false, push: false });
+          openSheet({ push: false });
+          return;
+        }
+        // Otherwise the sheet state is not involved — Astro handles the
+        // event (real navigations carry its own state).
+      },
+      { capture: true },
+    );
+
+    // --- links inside the sheet ----------------------------------------------------
+    // Links in the detail articles that point at `#<node-id>` (NOW →
+    // projects, history prev/next, Flutter → commits): with the sheet open
+    // they swap the sheet content in place — the entry keeps its `pfSheet`
+    // and the URL hash follows via replaceState (never a null history
+    // state); otherwise they select like the index links.
+    on(sheetBody, 'click', (event) => {
       const target = event.target as HTMLElement | null;
       const link = target?.closest?.('a');
       if (!link) return;
       const href = link.getAttribute('href');
       if (!href || !href.startsWith('#')) return;
       const id = href.slice(1);
-      if (!byId.has(id)) return;
+      const node = byId.get(id);
+      if (!node) return;
       event.preventDefault();
-      select(id, { push: true });
+      if (sheetIsOpen()) {
+        select(id, { push: false });
+        history.replaceState({ ...history.state, pfSheet: id }, '', `#${id}`);
+        sheetTitle.textContent = node.label;
+        sheetBody.scrollTop = 0;
+      } else {
+        select(id, { push: true });
+      }
     });
 
     // --- interactivity gate ----------------------------------------------------------
-    // The canvas takes pointer events only on fine-pointer viewports ≥ 40rem;
-    // smaller/touch screens keep normal scrolling.
-    const finePointer = window.matchMedia('(min-width: 40rem) and (pointer: fine)');
-    const updateInteractive = () => {
-      window.dispatchEvent(
-        new CustomEvent('scene:interactive', { detail: { on: finePointer.matches } }),
-      );
-    };
-    updateInteractive();
-    on(finePointer, 'change', updateInteractive);
+    // The dome is interactive at every width and pointer type: the engine
+    // handles touch itself (`touch-action: pan-y` — vertical swipes keep
+    // scrolling the page, horizontal drags rotate the sphere).
+    window.dispatchEvent(
+      new CustomEvent('scene:interactive', { detail: { on: true } }),
+    );
 
     // --- resize / scroll sync ---------------------------------------------------------
-    on(window, 'resize', syncStageAnchor);
+    // The dome geometry follows the viewport; the index rail re-centres on
+    // resize (the structure is the same at every width).
+    on(window, 'resize', () => {
+      syncStageAnchor();
+      centerIndex('auto');
+    });
     on(window, 'scroll', syncStageAnchor);
-    on(scrollBox, 'scroll', syncStageAnchor);
     syncStageAnchor();
 
     teardown = () => {
+      // Leave the sheet cleanly before the DOM swaps out: no history
+      // changes (the entry the user is on stays as it is), overflow
+      // restored.
+      if (sheetIsOpen()) {
+        sheet.classList.remove('is-open', 'no-anim');
+        sheet.setAttribute('inert', '');
+        document.documentElement.style.overflow = '';
+      }
       // Clear the scene's node set before the DOM swaps out: the persisted
       // scene module outlives the page, so without this it would keep
-      // drawing (and hit-testing) the labels of nodes whose articles are
+      // drawing (and hit-testing) the labels of nodes whose cards are
       // gone. (scene.ts also re-syncs on `astro:after-swap` for non-
       // portfolio pages; this makes the emptying explicit and immediate.)
       window.dispatchEvent(
         new CustomEvent('scene:nodes', { detail: { nodes: [] } }),
       );
-      for (const { el, type, fn } of listeners) el.removeEventListener(type, fn);
+      for (const { el, type, fn, options } of listeners) {
+        el.removeEventListener(type, fn, options);
+      }
       if (rafPending) cancelAnimationFrame(rafId);
       if (scrollRafPending) cancelAnimationFrame(scrollRafId);
     };

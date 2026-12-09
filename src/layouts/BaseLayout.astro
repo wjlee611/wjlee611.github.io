@@ -120,9 +120,7 @@ const ogImage = /^https?:\/\//.test(image)
       aria-hidden="true"
       transition:persist="frame"
       transition:animate="none"
-    ><span class="frame-mid"></span
-      ><span class="frame-lane-l"></span
-      ><span class="frame-lane-r"></span></div
+    ><span class="frame-mid"></span></div
     >
     <Scene />
     <Header />
@@ -132,6 +130,14 @@ const ogImage = /^https?:\/\//.test(image)
     >
       <slot />
     </main>
+    <!-- Overlay slot: full-screen page chrome that must paint ABOVE the
+         sticky header (the portfolio's detail sheet). It sits OUTSIDE
+         <main> on purpose: <main> carries a view-transition-name from
+         transition:animate, which makes it a stacking context — a fixed
+         element inside it could never outrank the header (z-50) however
+         high its z-index. No transition:animate / view-transition-name
+         here. Pages that need none render nothing in it. -->
+    <slot name="overlay" />
     <Footer />
   </body>
 </html>
