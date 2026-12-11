@@ -47,10 +47,11 @@ const projects = defineCollection({
   loader: glob({ base: './src/content/projects', pattern: '*.mdx' }),
   schema: z.object({
     name: z.string(),
-    icon: z.string(), // e.g. '/images/icon_arkhive.png'
+    icon: z.string().optional(), // e.g. '/images/icon_arkhive.png'; absent → placeholder
     period: z.string(), // verbatim, e.g. '2023.01 ~ '
     active: z.boolean().default(false),
-    order: z.number(), // 1 = first in the old list
+    order: z.number(), // 1 = first; work → oss → school
+    category: z.enum(['work', 'oss', 'school']), // work = company, oss = my open source, school = student projects
   }),
 });
 

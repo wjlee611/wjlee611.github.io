@@ -5,6 +5,7 @@ import { getCollection, render } from 'astro:content';
 import { contributes } from '../data/contributes';
 import { history } from '../data/history';
 import { stacks } from '../data/stacks';
+import { talks } from '../data/talks';
 
 // Projects come from the `projects` content collection, ordered as in the
 // old React portfolio (order: 1 = first).
@@ -23,16 +24,21 @@ const projectItems = await Promise.all(
 // page and the canvas never disagree about where a node sits.
 //
 // Group order for the index (and for the keyboard ←/→ walk):
-//   ME, PROJECTS, STACK, CONTRIBUTIONS, HISTORY (+NOW last), CONTACT.
+//   ME, PROJECTS, STACK, CONTRIBUTIONS, TALKS, HISTORY (+NOW last), CONTACT.
 //
 // Slots:
 //   me                → top
-//   project (1–5)     → upper:0–4      project (6–7) → lower:0–1
+//   project (1–5)     → upper:0–4      project (6–7) → lower:0–1     (major)
+//   project (8–12)    → crown:0–4      project (13–14) → rim:0–1     (minor)
 //   stack flutter/react/next-js → lower:2–4
+//   talk 0–2          → rim:2–4        (minor)
 //   contact           → bottom
 //   history 0–8       → band:0–8       now → band:9
 //   commit k          → flutter:k — the first midpoints of the Flutter corner's
 //                       incident edges (lower:2) that are not band edges.
+//
+// crown:k = midpoint of the edge top–upper[k]; rim:k = midpoint of the edge
+// upper[k]–upper[(k+1)%5].
 const pad2 = (n: number): string => String(n).padStart(2, '0');
 const slugify = (name: string): string => name.toLowerCase().replace(/\s+/g, '-');
 
@@ -45,27 +51,39 @@ const commitNodes = contributes.flatMap((contribute) =>
   })),
 );
 
-// Project slots: order 1–5 → upper:0–4, order 6–7 → lower:0–1.
-const projectSlot = (order: number): string =>
-  order <= 5 ? `upper:${order - 1}` : `lower:${order - 6}`;
+// Project slots: order 1–5 → upper:0–4, 6–7 → lower:0–1, 8–12 → crown:0–4,
+// 13–14 → rim:0–1 (crown/rim are edge midpoints — see the slots comment).
+const projectSlot = (order: number): string => {
+  if (order <= 5) return `upper:${order - 1}`;
+  if (order <= 7) return `lower:${order - 6}`;
+  if (order <= 12) return `crown:${order - 8}`;
+  return `rim:${order - 13}`;
+};
+
+// Projects 1–7 are major nodes; 8–14 are minor.
+const projectKind = (order: number): 'major' | 'minor' => (order <= 7 ? 'major' : 'minor');
 
 // The three stacks sit at lower:2–4; the Flutter corner (lower:2) also
 // carries the contribution commits as incident midpoints (flutter:k).
 const stackSlot = (index: number): string => `lower:${index + 2}`;
 
-// Active projects: NOW links to them.
-const activeProjects = projectItems.filter(({ project }) => project.data.active);
+// Active work projects: NOW links to them.
+const activeProjects = projectItems.filter(
+  ({ project }) => project.data.category === 'work' && project.data.active,
+);
 
 // --- Summary cards (the dock glued to the bottom of main) --------------------
 // One card per node: label (SectionLabel), title, meta and a short summary.
 // All text comes from the existing data — nothing is invented:
 //   me       the profile photo beside the greeting + the first two sentences
 //            of the intro
-//   project  icon + name + meta (period, ACTIVE) + the first TWO paragraphs
-//            of the MDX body, as plain text (links, emphasis and inline code
-//            stripped), joined and clamped
+//   project  icon (or the first-letter placeholder when there is none) +
+//            name + meta (category · period, ACTIVE) + the first TWO
+//            paragraphs of the MDX body, as plain text (links, emphasis and
+//            inline code stripped), joined and clamped
 //   stack    the two dot meters (Favor / Skill) + the four counts in a row
 //   commit   meta = package + short hash; the commit text; a link to it
+//   talk     meta = date · event; the summary; a link to the related project
 //   history  the date (title), the text, prev/next links around the ring
 //   now      the NOW lead sentence; contact: the three links, inline
 // The card is the single source of `data-slot/label/kind` per node; the
@@ -91,10 +109,13 @@ const firstParagraphs = (body: string, count: number): string => {
 // sentences of the intro — both verbatim from the ME detail article.
 const meGreeting = '방문자님 안녕하세요! dev. Woong 입니다.';
 const meIntro =
-  '저는 현재 광운대학교 소프트웨어학부 에서 공부하고 있는 학생입니다. 또한, 현재 Arkhive 라는 서비스를 운영 중입니다.';
+  '저는 현재 KMPNS(현 KM파크) 에서 Flutter 모바일 앱을 개발하고 있습니다. 사우디 MyValet for Diriyah 출시와 로봇발레 키오스크 앱 개발을 맡았습니다.';
 
 // `now` card: the NOW lead sentence (same text as the NOW detail's first p).
-const nowSummary = '저는 현재 광운대학교 소프트웨어학부 에서 공부하고 있는 학생입니다.';
+const nowSummary = '저는 현재 KMPNS(현 KM파크) 에서 Flutter 모바일 앱을 개발하고 있습니다.';
+
+// Category tag of a project (the detail meta line and the card meta share it).
+const categoryLabel = { work: 'WORK', oss: 'OSS', school: 'SCHOOL' } as const;
 
 const cardSummary = (id: string): string => {
   if (id === 'now') return nowSummary;
@@ -102,6 +123,8 @@ const cardSummary = (id: string): string => {
   if (project) return firstParagraphs(project.project.body ?? '', 2);
   const commit = commitNodes.find((c) => `commit-${c.name}` === id);
   if (commit) return plainText(commit.content);
+  const talkIndex = talks.findIndex((t) => `talk-${t.id}` === id);
+  if (talkIndex !== -1) return talks[talkIndex].summary;
   const historyIndex = history.findIndex((_, i) => `history-${i}` === id);
   if (historyIndex !== -1) return plainText(history[historyIndex].body);
   return '';
@@ -128,10 +151,13 @@ const cardMeta = (id: string): string => {
   const project = projectItems.find(({ project: p }) => `project-${p.id}` === id);
   if (project) {
     const period = project.project.data.period.trim();
-    return project.project.data.active ? `${period} ACTIVE` : period;
+    const meta = `${categoryLabel[project.project.data.category]} · ${period}`;
+    return project.project.data.active ? `${meta} ACTIVE` : meta;
   }
   const commit = commitNodes.find((c) => `commit-${c.name}` === id);
   if (commit) return `${commit.packageName} · ${commit.name}`;
+  const talkIndex = talks.findIndex((t) => `talk-${t.id}` === id);
+  if (talkIndex !== -1) return `${talks[talkIndex].date} · ${talks[talkIndex].event}`;
   const historyIndex = history.findIndex((_, i) => `history-${i}` === id);
   if (historyIndex !== -1) return history[historyIndex].title;
   return '';
@@ -156,6 +182,8 @@ const cardLabel = (groupLabel: string, nodeIndex: number): string => {
       return `STACK ${pad2(nodeIndex + 1)}/${pad2(stacks.length)}`;
     case 'CONTRIBUTIONS':
       return `CONTRIBUTIONS ${pad2(nodeIndex + 1)}/${pad2(commitNodes.length)}`;
+    case 'TALKS':
+      return `TALK ${pad2(nodeIndex + 1)}/${pad2(talks.length)}`;
     case 'HISTORY':
       return nodeIndex < history.length
         ? `HISTORY ${pad2(nodeIndex + 1)}/${pad2(history.length)}`
@@ -181,13 +209,19 @@ const cardAttrs = (
       return {
         slot: projectSlot(p.data.order),
         label: `P/${pad2(p.data.order)} ${p.data.name}`,
-        kind: 'major',
+        kind: projectKind(p.data.order),
       };
     }
     case 'STACK':
       return { slot: stackSlot(nodeIndex), label: `S/ ${stacks[nodeIndex].name}`, kind: 'major' };
     case 'CONTRIBUTIONS':
       return { slot: `flutter:${nodeIndex}`, label: commitNodes[nodeIndex].name, kind: 'minor' };
+    case 'TALKS':
+      return {
+        slot: `rim:${nodeIndex + 2}`,
+        label: `T/${pad2(nodeIndex + 1)} ${talks[nodeIndex].event}`,
+        kind: 'minor',
+      };
     case 'HISTORY':
       return nodeIndex < history.length
         ? { slot: `band:${nodeIndex}`, label: history[nodeIndex].title, kind: 'minor' }
@@ -223,6 +257,10 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
     })),
   },
   {
+    label: 'TALKS',
+    nodes: talks.map((t) => ({ id: `talk-${t.id}`, title: t.event })),
+  },
+  {
     label: 'HISTORY',
     nodes: [
       ...history.map((item, index) => ({ id: `history-${index}`, title: item.title })),
@@ -232,7 +270,7 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
   { label: 'CONTACT', nodes: [{ id: 'contact', title: 'CONTACT' }] },
 ];
 
-// Global running number of every node in the index (01…24, reading order) —
+// Global running number of every node in the index (01…34, reading order) —
 // the drum rail numbers each link with it.
 const railNumbers = new Map<string, number>();
 {
@@ -314,6 +352,12 @@ const groupLabel = (groupIndex: number): string =>
             const attrs = cardAttrs(group.label, nodeIndex);
             const icon =
               group.label === 'PROJECTS' ? projectItems[nodeIndex].project.data.icon : undefined;
+            // Projects without an icon get a placeholder: the first character
+            // of the name, uppercased.
+            const firstChar =
+              group.label === 'PROJECTS' && !icon
+                ? projectItems[nodeIndex].project.data.name.charAt(0).toUpperCase()
+                : '';
             // The meta line is omitted when it would just repeat the title
             // (ME/"ME", NOW/"NOW", CONTACT/"CONTACT", history dates equal to
             // their titles) or is empty. Stacks carry no meta line at all —
@@ -393,7 +437,10 @@ const groupLabel = (groupIndex: number): string =>
                           loading="lazy"
                         />
                       )}
-                      {node.title}
+                      {!icon && firstChar !== '' && (
+                        <span class="pf-icon-ph" aria-hidden="true">{firstChar}</span>
+                      )}
+                      {group.label === 'TALKS' ? `「${talks[nodeIndex].title}」` : node.title}
                     </h2>
                     {showMeta && (
                       <p class="pf-meta label-mono">{meta}</p>
@@ -458,6 +505,16 @@ const groupLabel = (groupIndex: number): string =>
                               class="text-accent hover:text-accent-hover"
                             >
                               GitHub ↗
+                            </a>
+                          </p>
+                        )}
+                        {group.label === 'TALKS' && talks[nodeIndex].related && (
+                          <p class="pf-card-links">
+                            <a
+                              href={talks[nodeIndex].related.href}
+                              class="text-accent hover:text-accent-hover"
+                            >
+                              {talks[nodeIndex].related.text} →
                             </a>
                           </p>
                         )}
@@ -552,20 +609,18 @@ const groupLabel = (groupIndex: number): string =>
                       <span class="font-bold text-accent">dev. Woong</span> 입니다.
                     </p>
                     <p class="mt-4">
-                      저는 현재{' '}
-                      <span class="font-medium text-accent">광운대학교 소프트웨어학부</span> 에서
-                      공부하고 있는 학생입니다.
+                      저는 현재 <span class="font-medium text-accent">KMPNS(현 KM파크)</span> 에서
+                      Flutter 모바일 앱을 개발하고 있습니다.
                     </p>
                     <p class="mt-4">
-                      또한, 현재 <span class="font-medium text-accent">Arkhive</span> 라는
-                      서비스를 운영 중입니다.
+                      사우디 <span class="font-medium text-accent">MyValet for Diriyah</span> 출시와{' '}
+                      <span class="font-medium text-accent">로봇발레</span> 키오스크 앱 개발을
+                      맡았습니다.
                     </p>
                     <p class="mt-4">
-                      저는 <span class="font-medium text-accent">Flutter</span> 를 이용한 앱
-                      개발에 굉장한 관심을 갖고 있으며, <span class="font-medium text-accent"
-                        >GDSC</span
-                      >, <span class="font-medium text-accent">UMC</span> 를 비롯한 여러 활동
-                      경험이 있습니다.
+                      <span class="font-medium text-accent">Flutter Seoul Open Stage</span>,{' '}
+                      <span class="font-medium text-accent">Flutter Korea 2026</span> 에서
+                      발표했고, bloc, flutter_flavorizr 등 오픈소스에 기여하고 있습니다.
                     </p>
                     <p class="mt-6 text-lg font-bold">걱정을 즐기는 개발자</p>
                     <p class="mt-2">저는 잔 걱정이 많은 편입니다.</p>
@@ -614,17 +669,24 @@ const groupLabel = (groupIndex: number): string =>
                       label={`PROJECT ${pad2(orderIndex + 1)}/${pad2(projects.length)}`}
                     />
                     <div class="mt-4 flex items-center gap-3">
-                      <img
-                        src={project.data.icon}
-                        alt={project.data.name}
-                        width={40}
-                        height={40}
-                        loading="lazy"
-                        class="h-10 w-10 shrink-0 rounded-md"
-                      />
+                      {project.data.icon ? (
+                        <img
+                          src={project.data.icon}
+                          alt={project.data.name}
+                          width={40}
+                          height={40}
+                          loading="lazy"
+                          class="h-10 w-10 shrink-0 rounded-md"
+                        />
+                      ) : (
+                        <span class="pf-icon-ph pf-icon-ph--lg" aria-hidden="true">
+                          {project.data.name.charAt(0).toUpperCase()}
+                        </span>
+                      )}
                       <div>
                         <h2 class="text-2xl font-bold">{project.data.name}</h2>
                         <p class="flex items-center gap-2 font-mono text-xs text-muted">
+                          <span class="label-mono">{categoryLabel[project.data.category]}</span>
                           <span>{project.data.period}</span>
                           {project.data.active && (
                             <span class="label-mono text-accent">ACTIVE</span>
@@ -749,6 +811,41 @@ const groupLabel = (groupIndex: number): string =>
               </>
             );
           }
+          if (group.label === 'TALKS') {
+            return (
+              <>
+                {talks.map((t, talkIndex) => (
+                  <article id={`talk-${t.id}`} class="pf-detail" data-node={`talk-${t.id}`}>
+                    <SectionLabel label={`TALK ${pad2(talkIndex + 1)}/${pad2(talks.length)}`} />
+                    <h2 class="mt-4 text-2xl font-bold">「{t.title}」</h2>
+                    <p class="mt-1 font-mono text-xs text-muted">
+                      {t.date} · {t.event}
+                    </p>
+                    <p class="mt-4 text-sm">{t.summary}</p>
+                    <div class="prose mt-4 max-w-none">
+                      <ul>
+                        {t.points.map((p) => (
+                          <li>{p}</li>
+                        ))}
+                      </ul>
+                    </div>
+                    {t.related && (
+                      <p class="mt-6 text-sm">
+                        <a
+                          href={t.related.href}
+                          class="group inline-flex items-center gap-2 text-accent hover:text-accent-hover"
+                        >
+                          <span class="node" aria-hidden="true"></span>
+                          <span class="connector w-3" aria-hidden="true"></span>
+                          {t.related.text}
+                        </a>
+                      </p>
+                    )}
+                  </article>
+                ))}
+              </>
+            );
+          }
           if (group.label === 'HISTORY') {
             return (
               <>
@@ -789,9 +886,8 @@ const groupLabel = (groupIndex: number): string =>
                   <h2 class="mt-4 text-2xl font-bold">NOW</h2>
                   <div class="mt-4 flex flex-col gap-4 text-sm">
                     <p>
-                      저는 현재{' '}
-                      <span class="font-medium text-accent">광운대학교 소프트웨어학부</span> 에서
-                      공부하고 있는 학생입니다.
+                      저는 현재 <span class="font-medium text-accent">KMPNS(현 KM파크)</span> 에서
+                      Flutter 모바일 앱을 개발하고 있습니다.
                     </p>
                     <div>
                       <p class="label-mono">PROJECTS</p>
@@ -917,6 +1013,23 @@ const groupLabel = (groupIndex: number): string =>
         const band = new Set(slots.band);
         const candidates = slots.incident[slots.lower[2]].filter((mid) => !band.has(mid));
         const vertex = candidates[k];
+        if (vertex === undefined) throw new Error(`resolveSlot: no candidate for ${slot}`);
+        return vertex;
+      }
+      case 'crown': {
+        // Midpoint of the edge between the top pole and upper[k].
+        const corner = slots.upper[k];
+        const vertex = slots.incident[slots.top].find((mid) =>
+          slots.incident[corner].includes(mid),
+        );
+        if (vertex === undefined) throw new Error(`resolveSlot: no candidate for ${slot}`);
+        return vertex;
+      }
+      case 'rim': {
+        // Midpoint of the edge between upper[k] and upper[(k + 1) % 5].
+        const a = slots.upper[k];
+        const b = slots.upper[(k + 1) % 5];
+        const vertex = slots.incident[a].find((mid) => slots.incident[b].includes(mid));
         if (vertex === undefined) throw new Error(`resolveSlot: no candidate for ${slot}`);
         return vertex;
       }

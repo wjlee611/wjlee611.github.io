@@ -1,4 +1,4 @@
-// Ported from legacy/src/constants/contributeConst.ts (bloc, gyro_provider).
+// Contributions to other people's open source (my own packages are projects).
 export interface ContributeCommit {
   /** Short commit hash shown as the link label. */
   name: string;
@@ -27,14 +27,14 @@ export const contributes: Contribute[] = [
     ],
   },
   {
-    packageName: 'gyro_provider',
-    packageHref: 'https://pub.dev/packages/gyro_provider',
+    packageName: 'flutter_flavorizr',
+    packageHref: 'https://pub.dev/packages/flutter_flavorizr',
     commits: [
       {
-        name: 'f6188b7',
-        href: 'https://github.com/wjlee611/gyro_provider/commit/f6188b725a41ab84abfcb48c0cfd0efe6f6d4617',
+        name: 'f58d671',
+        href: 'https://github.com/AngeloAvv/flutter_flavorizr/commit/f58d6716f5f9bb20e9ac990a2dfd6fe22742047a',
         content:
-          '제 첫 번째 오픈소스 라이브러리 gyro_provider 입니다.\npub score 160점을 달성하기 위해 lint 준수, 인터페이스에 주석 추가 등에 신경을 기울였습니다.',
+          'Flutter 3.29에서 Android 기본 빌드 파일이 build.gradle.kts로 바뀐 것에 맞춰 코드 생성을 지원했습니다.\nGroovy/Kotlin DSL용 프로세서를 나누고 kts 문법 생성과 테스트 코드를 추가해, 메인테이너와 리뷰를 주고받으며 반영되었습니다.',
       },
     ],
   },
