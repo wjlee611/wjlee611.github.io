@@ -6,54 +6,37 @@ order: 9
 category: school
 ---
 
-유아 용품 중고 거래 및 공동구매 서비스 키디마켓 입니다.
+유아 용품 중고 거래와 공동구매 서비스, 키디마켓입니다. 2024년 1월 참빛설계학기 출품작으로 장려상을 받았습니다.
 
-2024-01 참빛설계학기 출품작으로 장려상을 수상하였습니다.
-
-소스코드는 [Github](https://github.com/3C1S/child_goods_store_flutter) 에 공개되어 있으며, 시연 영상은 [유튜브](https://www.youtube.com/watch?v=vgunFEUN3lE) 를 참고해주세요.
-
-<details>
-<summary>자세히 보기</summary>
+소스코드는 [GitHub](https://github.com/3C1S/child_goods_store_flutter)에 공개되어 있고, 시연 영상은 [YouTube](https://www.youtube.com/watch?v=vgunFEUN3lE)에서 볼 수 있습니다.
 
 #### ✨ Key Features
 
-- 유저 플로우, 레이아웃 디자인, 앱 구현 등 프론트 모든 역할 담당
-- Bloc 아키텍쳐를 통한 상태관리 및 비즈니스, 프레젠테이션 레이어 분리
-- Dio, interceptor 활용한 데이터 레이어 분리 및 http 통신 인터셉트
-- flavor 활용한 dev, prod 빌드 환경 분리
-- fastlane 활용한 구글 플레이 내부테스트, 앱 스토어 테스트플라이트 배포 자동화
-- Firebase analytics, BigQuery 이용한 사용자 상호작용 데이터 수집
+- 유저 플로우, 레이아웃 디자인, 앱 구현 등 프론트엔드 전체 담당
+- Bloc 아키텍처로 상태관리와 비즈니스 · 프레젠테이션 레이어 분리
+- Dio · interceptor로 데이터 레이어 분리와 HTTP 통신 인터셉트
+- flavor로 dev · prod 빌드 환경 분리
+- fastlane으로 Google Play 내부 테스트 · App Store TestFlight 배포 자동화
+- Firebase Analytics · BigQuery로 사용자 상호작용 데이터 수집
 
 #### 🔥 Troubleshooting 1
 
 **배경**
 
-대규모 애플리케이션을 확장 및 유지보수 하기 위한 http 에러 처리 로직을 연구해야 했습니다.
-
-독학으로 flutter, bloc을 배웠기에 저만의 클린 아키텍쳐를 만들어보고 싶었습니다.
+대규모 애플리케이션으로 확장하고 유지보수하기 위한 HTTP 에러 처리 로직이 필요했습니다. Flutter와 Bloc을 독학한 만큼, 저만의 클린 아키텍처를 만들어 보고 싶었습니다.
 
 **해결**
 
-http 통신 전/후 처리를 위한 interceptor를 도입하여 http 통신을 인터셉트 하였습니다.
+HTTP 통신 전후 처리를 위한 interceptor를 도입해, 통신 중 발생하는 에러를 일관된 형식으로 throw하게 했습니다.
 
-즉, 통신 시 발생하는 에러에 대해서는 interceptor에서 일괄적 형식으로 throw 할 수 있게 되었습니다.
-
-에러 핸들링 로직을 모든 bloc 클래스에서 사용할 수 있도록 DioExceptionHandlerMixin의 handleApiRequest를 구현했습니다.
-
-즉, 모든 비즈니스 로직에서 DioExceptionHandlerMixin룰 상속하여 handleApiRequest를 사용해 http 통신을 호출하기만 하면 일관된 에러 핸들링을 적용 받을 수 있게 되었습니다.
+모든 Bloc 클래스에서 쓸 수 있도록 DioExceptionHandlerMixin의 handleApiRequest를 구현했습니다. 이제 비즈니스 로직에서는 이 mixin을 적용해 handleApiRequest로 통신을 호출하기만 하면 일관된 에러 처리를 받습니다.
 
 #### 🔥 Troubleshooting 2
 
 **배경**
 
-태그 검색 자동완성 기능을 구현할 때, 통신 비용 이슈가 발생했습니다.
-
-키보드 입력 값이 바뀔 때 마다 API를 호출하기 때문에 통신이 너무 잦게 일어나는 문제였습니다.
+태그 검색 자동완성을 구현할 때, 키보드 입력이 바뀔 때마다 API를 호출해 통신이 너무 잦아지는 문제가 있었습니다.
 
 **해결**
 
-bloc의 transformer를 부착하여 500ms debounce 처리를 하였습니다.
-
-사용자가 키보드 입력이 500ms동안 없을 시 API를 호출하도록 하여 통신 비용을 절감할 수 있었습니다.
-
-</details>
+Bloc의 transformer로 500ms debounce를 적용했습니다. 입력이 500ms 동안 없을 때만 API를 호출하도록 해 통신 비용을 줄였습니다.

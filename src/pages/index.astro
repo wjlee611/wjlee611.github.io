@@ -4,7 +4,6 @@ import SectionLabel from '../components/SectionLabel.astro';
 import { getCollection, render } from 'astro:content';
 import { contributes } from '../data/contributes';
 import { history } from '../data/history';
-import { stacks } from '../data/stacks';
 import { talks } from '../data/talks';
 
 // Projects come from the `projects` content collection, ordered as in the
@@ -24,23 +23,23 @@ const projectItems = await Promise.all(
 // page and the canvas never disagree about where a node sits.
 //
 // Group order for the index (and for the keyboard ←/→ walk):
-//   ME, PROJECTS, STACK, CONTRIBUTIONS, TALKS, HISTORY (+NOW last), CONTACT.
+//   ME, PROJECTS, CONTRIBUTIONS, TALKS, HISTORY (NOW first), CONTACT.
 //
 // Slots:
 //   me                → top
 //   project (1–5)     → upper:0–4      project (6–7) → lower:0–1     (major)
 //   project (8–12)    → crown:0–4      project (13–14) → rim:0–1     (minor)
-//   stack flutter/react/next-js → lower:2–4
 //   talk 0–2          → rim:2–4        (minor)
 //   contact           → bottom
 //   history 0–8       → band:0–8       now → band:9
 //   commit k          → flutter:k — the first midpoints of the Flutter corner's
-//                       incident edges (lower:2) that are not band edges.
+//                       incident edges (lower:2) that are not band edges;
+//                       lower:2–4 themselves now carry no node — unlabelled
+//                       structure of the geometry.
 //
 // crown:k = midpoint of the edge top–upper[k]; rim:k = midpoint of the edge
 // upper[k]–upper[(k+1)%5].
 const pad2 = (n: number): string => String(n).padStart(2, '0');
-const slugify = (name: string): string => name.toLowerCase().replace(/\s+/g, '-');
 
 // All commits across packages, in order — one constellation node each.
 const commitNodes = contributes.flatMap((contribute) =>
@@ -63,10 +62,6 @@ const projectSlot = (order: number): string => {
 // Projects 1–7 are major nodes; 8–14 are minor.
 const projectKind = (order: number): 'major' | 'minor' => (order <= 7 ? 'major' : 'minor');
 
-// The three stacks sit at lower:2–4; the Flutter corner (lower:2) also
-// carries the contribution commits as incident midpoints (flutter:k).
-const stackSlot = (index: number): string => `lower:${index + 2}`;
-
 // Active work projects: NOW links to them.
 const activeProjects = projectItems.filter(
   ({ project }) => project.data.category === 'work' && project.data.active,
@@ -81,7 +76,6 @@ const activeProjects = projectItems.filter(
 //            name + meta (category · period, ACTIVE) + the first TWO
 //            paragraphs of the MDX body, as plain text (links, emphasis and
 //            inline code stripped), joined and clamped
-//   stack    the two dot meters (Favor / Skill) + the four counts in a row
 //   commit   meta = package + short hash; the commit text; a link to it
 //   talk     meta = date · event; the summary; a link to the related project
 //   history  the date (title), the text, prev/next links around the ring
@@ -109,10 +103,10 @@ const firstParagraphs = (body: string, count: number): string => {
 // sentences of the intro — both verbatim from the ME detail article.
 const meGreeting = '방문자님 안녕하세요! dev. Woong 입니다.';
 const meIntro =
-  '저는 현재 KMPNS(현 KM파크) 에서 Flutter 모바일 앱을 개발하고 있습니다. 사우디 MyValet for Diriyah 출시와 로봇발레 키오스크 앱 개발을 맡았습니다.';
+  '저는 현재 KM Park (전 KM Parking & Space) 에서 Flutter 모바일 앱을 개발하고 있습니다. 사우디 MyValet for Diriyah 출시와 로봇발레 키오스크 앱 개발을 맡았습니다.';
 
 // `now` card: the NOW lead sentence (same text as the NOW detail's first p).
-const nowSummary = '저는 현재 KMPNS(현 KM파크) 에서 Flutter 모바일 앱을 개발하고 있습니다.';
+const nowSummary = '저는 현재 KM Park (전 KM Parking & Space) 에서 Flutter 모바일 앱을 개발하고 있습니다.';
 
 // Category tag of a project (the detail meta line and the card meta share it).
 const categoryLabel = { work: 'WORK', oss: 'OSS', school: 'SCHOOL' } as const;
@@ -130,20 +124,7 @@ const cardSummary = (id: string): string => {
   return '';
 };
 
-// The four count metrics of a stack, in a row (단일/팀/출시/기여).
-const stackCounts = (techName: string): string => {
-  const tech = stacks.find((t) => t.name === techName);
-  if (!tech) return '';
-  const metrics = tech.metrics;
-  const single = metrics.find((m) => m.label === 'Single projects')?.value ?? 0;
-  const team = metrics.find((m) => m.label === 'Team projects')?.value ?? 0;
-  const releases = metrics.find((m) => m.label === 'Releases')?.value ?? 0;
-  const contributes = metrics.find((m) => m.label === 'Contributes')?.value ?? 0;
-  return `단일 ${single} · 팀 ${team} · 출시 ${releases} · 기여 ${contributes}`;
-};
-
-// The meta line per node. Stacks carry no meta line — the two dot meters
-// replace the old FAVOR/SKILL text.
+// The meta line per node.
 const cardMeta = (id: string): string => {
   if (id === 'me') return 'ME';
   if (id === 'now') return 'NOW';
@@ -178,16 +159,15 @@ const cardLabel = (groupLabel: string, nodeIndex: number): string => {
       return 'ME';
     case 'PROJECTS':
       return `PROJECT ${pad2(nodeIndex + 1)}/${pad2(projects.length)}`;
-    case 'STACK':
-      return `STACK ${pad2(nodeIndex + 1)}/${pad2(stacks.length)}`;
     case 'CONTRIBUTIONS':
       return `CONTRIBUTIONS ${pad2(nodeIndex + 1)}/${pad2(commitNodes.length)}`;
     case 'TALKS':
       return `TALK ${pad2(nodeIndex + 1)}/${pad2(talks.length)}`;
     case 'HISTORY':
-      return nodeIndex < history.length
-        ? `HISTORY ${pad2(nodeIndex + 1)}/${pad2(history.length)}`
-        : 'NOW';
+      // NOW is the group's first node; the history item index is i - 1.
+      return nodeIndex === 0
+        ? 'NOW'
+        : `HISTORY ${pad2(nodeIndex)}/${pad2(history.length)}`;
     default:
       return 'CONTACT';
   }
@@ -212,8 +192,6 @@ const cardAttrs = (
         kind: projectKind(p.data.order),
       };
     }
-    case 'STACK':
-      return { slot: stackSlot(nodeIndex), label: `S/ ${stacks[nodeIndex].name}`, kind: 'major' };
     case 'CONTRIBUTIONS':
       return { slot: `flutter:${nodeIndex}`, label: commitNodes[nodeIndex].name, kind: 'minor' };
     case 'TALKS':
@@ -223,9 +201,11 @@ const cardAttrs = (
         kind: 'minor',
       };
     case 'HISTORY':
-      return nodeIndex < history.length
-        ? { slot: `band:${nodeIndex}`, label: history[nodeIndex].title, kind: 'minor' }
-        : { slot: 'band:9', label: 'NOW', kind: 'minor' };
+      // NOW is the group's first node (band:9); the history item index is
+      // i - 1 (band:i - 1).
+      return nodeIndex === 0
+        ? { slot: 'band:9', label: 'NOW', kind: 'minor' }
+        : { slot: `band:${nodeIndex - 1}`, label: history[nodeIndex - 1].title, kind: 'minor' };
     default:
       return { slot: '', label: '', kind: 'major' };
   }
@@ -243,13 +223,6 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
     })),
   },
   {
-    label: 'STACK',
-    nodes: stacks.map((tech) => ({
-      id: `stack-${slugify(tech.name)}`,
-      title: tech.name,
-    })),
-  },
-  {
     label: 'CONTRIBUTIONS',
     nodes: commitNodes.map((commit) => ({
       id: `commit-${commit.name}`,
@@ -263,14 +236,14 @@ const groups: { label: string; nodes: { id: string; title: string }[] }[] = [
   {
     label: 'HISTORY',
     nodes: [
-      ...history.map((item, index) => ({ id: `history-${index}`, title: item.title })),
       { id: 'now', title: 'NOW' },
+      ...history.map((item, index) => ({ id: `history-${index}`, title: item.title })),
     ],
   },
   { label: 'CONTACT', nodes: [{ id: 'contact', title: 'CONTACT' }] },
 ];
 
-// Global running number of every node in the index (01…34, reading order) —
+// Global running number of every node in the index (01…31, reading order) —
 // the drum rail numbers each link with it.
 const railNumbers = new Map<string, number>();
 {
@@ -360,19 +333,19 @@ const groupLabel = (groupIndex: number): string =>
                 : '';
             // The meta line is omitted when it would just repeat the title
             // (ME/"ME", NOW/"NOW", CONTACT/"CONTACT", history dates equal to
-            // their titles) or is empty. Stacks carry no meta line at all —
-            // the dot meters replace it.
+            // their titles) or is empty.
             const meta = cardMeta(node.id);
-            const showMeta = group.label !== 'STACK' && meta !== '' && meta !== node.title;
+            const showMeta = meta !== '' && meta !== node.title;
             // History prev/next walk the history ring (wrapping at both
-            // ends); NOW — the group's last node — keeps its own panel.
+            // ends); NOW — the group's first node — keeps its own panel.
+            // The history item index is h = nodeIndex - 1 (NOW is 0).
             const prevHistoryId =
-              group.label === 'HISTORY' && nodeIndex < history.length
-                ? `history-${(nodeIndex + history.length - 1) % history.length}`
+              group.label === 'HISTORY' && nodeIndex >= 1
+                ? `history-${(nodeIndex - 1 + history.length - 1) % history.length}`
                 : null;
             const nextHistoryId =
-              group.label === 'HISTORY' && nodeIndex < history.length
-                ? `history-${(nodeIndex + 1) % history.length}`
+              group.label === 'HISTORY' && nodeIndex >= 1
+                ? `history-${nodeIndex % history.length}`
                 : null;
             return (
               <article
@@ -445,39 +418,7 @@ const groupLabel = (groupIndex: number): string =>
                     {showMeta && (
                       <p class="pf-meta label-mono">{meta}</p>
                     )}
-                    {group.label === 'STACK' ? (
-                      <>
-                        {/* The two dot meters (Favor / Skill) — the same
-                            markup the STACK detail uses. */}
-                        <div class="pf-meters">
-                          {stacks[nodeIndex].metrics
-                            .filter((metric) => metric.scale !== undefined)
-                            .map((metric) => (
-                              <div class="pf-meter">
-                                <span class="pf-meter-name label-mono">{metric.label}</span>
-                                <span
-                                  class="flex items-center gap-1"
-                                  style="--node: 6px"
-                                  aria-hidden="true"
-                                >
-                                  {Array.from({ length: 10 }, (_, i) => (
-                                    <span
-                                      class={
-                                        i < Math.round(metric.value / 10)
-                                          ? 'node is-filled'
-                                          : 'node'
-                                      }></span>
-                                  ))}
-                                </span>
-                                <span class="shrink-0 font-mono text-xs">
-                                  {metric.value} / {metric.scale}
-                                </span>
-                              </div>
-                            ))}
-                        </div>
-                        <p class="pf-meta label-mono">{stackCounts(node.title)}</p>
-                      </>
-                    ) : node.id === 'contact' ? (
+                    {node.id === 'contact' ? (
                       <p class="pf-summary">
                         {contactLinks.map((link, linkIndex) => (
                           <>
@@ -609,7 +550,7 @@ const groupLabel = (groupIndex: number): string =>
                       <span class="font-bold text-accent">dev. Woong</span> 입니다.
                     </p>
                     <p class="mt-4">
-                      저는 현재 <span class="font-medium text-accent">KMPNS(현 KM파크)</span> 에서
+                      저는 현재 <span class="font-medium text-accent">KM Park (전 KM Parking & Space)</span> 에서
                       Flutter 모바일 앱을 개발하고 있습니다.
                     </p>
                     <p class="mt-4">
@@ -702,75 +643,6 @@ const groupLabel = (groupIndex: number): string =>
               </>
             );
           }
-          if (group.label === 'STACK') {
-            return (
-              <>
-                {stacks.map((tech, techIndex) => (
-                  <article
-                    id={`stack-${slugify(tech.name)}`}
-                    class="pf-detail"
-                    data-node={`stack-${slugify(tech.name)}`}
-                  >
-                    <SectionLabel label={`STACK ${pad2(techIndex + 1)}/${pad2(stacks.length)}`} />
-                    <h2 class="mt-4 text-2xl font-bold">{tech.name}</h2>
-                    <dl class="mt-4 grid gap-x-10 gap-y-2.5 sm:grid-cols-2">
-                      {tech.metrics.map((metric) => (
-                        <div class="flex items-center gap-3 text-sm">
-                          <dt class="w-36 shrink-0 text-muted">{metric.label}</dt>
-                          <dd class="flex min-w-0 flex-1 items-center gap-2">
-                            {metric.scale !== undefined ? (
-                              <>
-                                <span
-                                  class="flex items-center gap-1"
-                                  style="--node: 6px"
-                                  aria-hidden="true"
-                                >
-                                  {Array.from({ length: 10 }, (_, i) => (
-                                    <span
-                                      class={
-                                        i < Math.round(metric.value / 10)
-                                          ? 'node is-filled'
-                                          : 'node'
-                                      }></span>
-                                  ))}
-                                </span>
-                                <span class="shrink-0 font-mono text-xs">
-                                  {metric.value} / {metric.scale}
-                                </span>
-                              </>
-                            ) : (
-                              <span class="font-mono text-xs tabular-nums">
-                                {metric.value}
-                              </span>
-                            )}
-                          </dd>
-                        </div>
-                      ))}
-                    </dl>
-                    {techIndex === 0 && (
-                      <div class="mt-6">
-                        <p class="label-mono">CONTRIBUTIONS</p>
-                        <ul class="mt-2 flex flex-col gap-2 text-sm">
-                          {commitNodes.map((commit) => (
-                            <li>
-                              <a
-                                href={`#commit-${commit.name}`}
-                                class="group inline-flex items-center gap-2 text-accent hover:text-accent-hover"
-                              >
-                                <span class="node" aria-hidden="true"></span>
-                                <span class="connector w-3" aria-hidden="true"></span>
-                                {commit.packageName} · {commit.name}
-                              </a>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                  </article>
-                ))}
-              </>
-            );
-          }
           if (group.label === 'CONTRIBUTIONS') {
             return (
               <>
@@ -849,6 +721,36 @@ const groupLabel = (groupIndex: number): string =>
           if (group.label === 'HISTORY') {
             return (
               <>
+                {/* NOW first — the details' DOM order matches the index
+                    order (NOW is the group's first node). */}
+                <article id="now" class="pf-detail" data-node="now">
+                  <SectionLabel label="NOW" />
+                  <h2 class="mt-4 text-2xl font-bold">NOW</h2>
+                  <div class="mt-4 flex flex-col gap-4 text-sm">
+                    <p>
+                      저는 현재{' '}
+                      <span class="font-medium text-accent">KM Park (전 KM Parking & Space)</span>{' '}
+                      에서 Flutter 모바일 앱을 개발하고 있습니다.
+                    </p>
+                    <div>
+                      <p class="label-mono">PROJECTS</p>
+                      <ul class="mt-2 flex flex-col gap-2 text-sm">
+                        {activeProjects.map(({ project }) => (
+                          <li>
+                            <a
+                              href={`#project-${project.id}`}
+                              class="group inline-flex items-center gap-2 text-accent hover:text-accent-hover"
+                            >
+                              <span class="node" aria-hidden="true"></span>
+                              <span class="connector w-3" aria-hidden="true"></span>
+                              {project.data.name}
+                            </a>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                </article>
                 {history.map((item, historyIndex) => {
                   const prevId = `history-${(historyIndex + history.length - 1) % history.length}`;
                   const nextId = `history-${(historyIndex + 1) % history.length}`;
@@ -881,33 +783,6 @@ const groupLabel = (groupIndex: number): string =>
                     </article>
                   );
                 })}
-                <article id="now" class="pf-detail" data-node="now">
-                  <SectionLabel label="NOW" />
-                  <h2 class="mt-4 text-2xl font-bold">NOW</h2>
-                  <div class="mt-4 flex flex-col gap-4 text-sm">
-                    <p>
-                      저는 현재 <span class="font-medium text-accent">KMPNS(현 KM파크)</span> 에서
-                      Flutter 모바일 앱을 개발하고 있습니다.
-                    </p>
-                    <div>
-                      <p class="label-mono">PROJECTS</p>
-                      <ul class="mt-2 flex flex-col gap-2 text-sm">
-                        {activeProjects.map(({ project }) => (
-                          <li>
-                            <a
-                              href={`#project-${project.id}`}
-                              class="group inline-flex items-center gap-2 text-accent hover:text-accent-hover"
-                            >
-                              <span class="node" aria-hidden="true"></span>
-                              <span class="connector w-3" aria-hidden="true"></span>
-                              {project.data.name}
-                            </a>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  </div>
-                </article>
               </>
             );
           }
@@ -1511,6 +1386,74 @@ const groupLabel = (groupIndex: number): string =>
         settleDrum();
       });
     }
+
+    // --- mouse drag on the rail ------------------------------------------------
+    // Left-button drag scrolls the rail like a touch drag. Snap is suspended
+    // while dragging (so the rail follows the pointer 1:1) and restored on
+    // release; the nearest item is then centred, and the existing scrollend /
+    // settle logic selects it. A drag that moved more than 4px swallows the
+    // click that ends it, so releasing over a link does not navigate.
+    let drag: { id: number; startY: number; startTop: number; moved: boolean } | null = null;
+    let swallowClick = false;
+    on(indexScroll, 'pointerdown', (event) => {
+      const e = event as PointerEvent;
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      drag = { id: e.pointerId, startY: e.clientY, startTop: indexScroll.scrollTop, moved: false };
+    });
+    on(indexScroll, 'pointermove', (event) => {
+      const e = event as PointerEvent;
+      if (!drag || e.pointerId !== drag.id) return;
+      const dy = e.clientY - drag.startY;
+      if (!drag.moved) {
+        if (Math.abs(dy) < 4) return;
+        drag.moved = true;
+        indexScroll.setPointerCapture(e.pointerId);
+        indexScroll.style.scrollSnapType = 'none';
+        indexScroll.classList.add('is-dragging');
+      }
+      indexScroll.scrollTop = drag.startTop - dy;
+    });
+    const endDrag = (event: Event) => {
+      const e = event as PointerEvent;
+      if (!drag || e.pointerId !== drag.id) return;
+      const moved = drag.moved;
+      drag = null;
+      if (!moved) return;
+      swallowClick = true;
+      // No click may follow (release outside the rail): clear the swallow on
+      // the next tick so it cannot eat an unrelated later click.
+      setTimeout(() => {
+        swallowClick = false;
+      }, 0);
+      indexScroll.classList.remove('is-dragging');
+      if (indexScroll.hasPointerCapture(e.pointerId)) indexScroll.releasePointerCapture(e.pointerId);
+      updateDrum();
+      const link = links.find((l) => l.dataset.node === centredId);
+      indexScroll.style.scrollSnapType = '';
+      const topBefore = indexScroll.scrollTop;
+      if (link) scrollLinkToCentre(link, reducedMotion.matches ? 'auto' : 'smooth');
+      // Already centred: scrollTo is a no-op, so no scroll/scrollend follows —
+      // settle directly (±1px) so the selection still updates.
+      requestAnimationFrame(() => {
+        if (Math.abs(indexScroll.scrollTop - topBefore) <= 1) settleDrum();
+      });
+    };
+    on(indexScroll, 'pointerup', endDrag);
+    on(indexScroll, 'pointercancel', endDrag);
+    // Capture phase: runs before the link click handlers.
+    on(
+      indexScroll,
+      'click',
+      (event) => {
+        if (!swallowClick) return;
+        swallowClick = false;
+        event.preventDefault();
+        event.stopPropagation();
+      },
+      { capture: true },
+    );
+    // Links and text are natively draggable/selectable — keep the drag ours.
+    on(indexScroll, 'dragstart', (event) => event.preventDefault());
 
     // --- full-screen detail sheet --------------------------------------------
     // The sheet slides up over the whole viewport and shows the full detail

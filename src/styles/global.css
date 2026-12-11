@@ -998,6 +998,20 @@ html[data-scene-base='portfolio'].js .pf-index-scroll {
   padding-block: calc(var(--pf-index-h) / 2 - 1.125rem);
 }
 
+/* Mouse users can drag the rail (the page script handles the drag). */
+@media (hover: hover) and (pointer: fine) {
+  html[data-scene-base='portfolio'].js .pf-index-scroll {
+    cursor: grab;
+  }
+}
+html[data-scene-base='portfolio'].js .pf-index-scroll.is-dragging {
+  cursor: grabbing;
+  user-select: none;
+}
+html[data-scene-base='portfolio'].js .pf-index-scroll.is-dragging .pf-index-link {
+  pointer-events: none;
+}
+
 html[data-scene-base='portfolio'].js .pf-index-scroll::-webkit-scrollbar {
   display: none;
 }
@@ -1360,26 +1374,6 @@ html[data-scene-base='portfolio'].js .pf-me-greeting {
   font-size: 1.125rem;
   font-weight: 700;
   line-height: 1.5;
-}
-
-/* STACK card: the two dot meters (Favor / Skill — the same markup the
- * STACK detail uses) + the four counts in a row (a .pf-meta line). */
-html[data-scene-base='portfolio'].js .pf-meters {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  margin-top: 0.75rem;
-}
-
-html[data-scene-base='portfolio'].js .pf-meter {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-html[data-scene-base='portfolio'].js .pf-meter-name {
-  width: 3rem;
-  flex: none;
 }
 
 /* The commit link and the history prev/next row under the summary. */
