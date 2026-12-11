@@ -1458,6 +1458,36 @@ html[data-scene-base='portfolio'].js .pf-sheet {
     visibility 0s linear 320ms;
 }
 
+/* Korean text on the portfolio breaks between words, never inside one;
+ * overflow-wrap keeps long Latin tokens (URLs, package names) from
+ * overflowing. */
+html[data-scene-base='portfolio'] .pf,
+html[data-scene-base='portfolio'] .pf-sheet {
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+/* The portfolio is an interactive surface (sphere drag, rail drag): no text
+ * selection and no native link/image dragging anywhere on the page EXCEPT
+ * inside the detail sheet, where the content stays selectable. JS only —
+ * without JS the page is a plain document and stays selectable. */
+html[data-scene-base='portfolio'].js body {
+  -webkit-user-select: none;
+  user-select: none;
+}
+html[data-scene-base='portfolio'].js body a,
+html[data-scene-base='portfolio'].js body img {
+  -webkit-user-drag: none;
+}
+html[data-scene-base='portfolio'].js .pf-sheet {
+  -webkit-user-select: text;
+  user-select: text;
+}
+html[data-scene-base='portfolio'].js .pf-sheet a,
+html[data-scene-base='portfolio'].js .pf-sheet img {
+  -webkit-user-drag: auto;
+}
+
 html[data-scene-base='portfolio'].js .pf-sheet.is-open {
   transform: none;
   visibility: visible;
