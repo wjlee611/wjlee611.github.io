@@ -191,6 +191,11 @@ const HORIZON_MARGIN = 8;
  *  Nothing draws when less than `REFLECT_MIN_BELOW` px remain below the
  *  horizon. */
 const REFLECT_STRIP = 3;
+/** Upper bound on the reflection strip count per frame: when the visible
+ *  span would need more than this many `REFLECT_STRIP`-tall strips, the
+ *  strip height grows instead (see `drawReflection`), so the strip loop
+ *  stays bounded at any viewport height. */
+const REFLECT_MAX_STRIPS = 80;
 /** Below this many px, no reflection (the water is too thin). */
 const REFLECT_MIN_BELOW = 8;
 /** Reflection alpha: dark theme slightly brighter than light. */
@@ -218,6 +223,12 @@ const OLD_ROLL_RATE = 0.00003;
 
 let canvas: HTMLCanvasElement | null = null;
 let ctx: CanvasRenderingContext2D | null = null;
+/** Offscreen buffer for the water reflection: the band above the horizon
+ *  is copied here ONCE per frame (device px), then the mirrored strips are
+ *  drawn from the buffer instead of copying the canvas onto itself (see
+ *  `drawReflection`). Created lazily on first use. */
+let reflectBuf: HTMLCanvasElement | null = null;
+let reflectCtx: CanvasRenderingContext2D | null = null;
 let geometry: Geometry | null = null;
 let inited = false;
 let logged = false;
@@ -846,11 +857,12 @@ function drawLabels() {
 
 /** Water-surface reflection (dome mode, `reflection` on): copy the band
  *  above the horizon, mirrored vertically about the line, into the area
- *  below it. The copy runs strip by strip — `REFLECT_STRIP` CSS px tall —
- *  through `drawImage(canvas, …)` (the canvas onto itself): the strip at
- *  depth `d` below the horizon samples the mirrored rows at depth `d`
- *  above it and is shifted sideways by
- *  `sin(d * 0.09 + t * 0.0016) * (1 + d * 0.035)` px (t =
+ *  below it. The band is copied ONCE per frame into an offscreen buffer
+ *  (`reflectBuf`, device px, created lazily and resized on demand); the
+ *  mirror then runs strip by strip FROM THE BUFFER — the canvas is never
+ *  copied onto itself. The strip at depth `d` below the horizon samples
+ *  the mirrored buffer rows at depth `d` above it and is shifted sideways
+ *  by `sin(d * 0.09 + t * 0.0016) * (1 + d * 0.035)` px (t =
  *  `performance.now()`; under reduced motion t = 0, a static ripple). The
  *  reflection draws at low alpha (0.22 dark / 0.16 light — decided from the
  *  `.dark` class on `<html>`) and is faded out with depth by a
@@ -858,16 +870,17 @@ function drawLabels() {
  *
  *  Mirroring needs a flip, and `drawImage` cannot flip without a transform
  *  (negative source/destination sizes do NOT mirror — the spec processes
- *  the pixels in the original direction), so during the copy the transform
- *  is set to the device-pixel mirror about the horizon, `setTransform(1, 0,
- *  0, -1, 0, 2 * horizon * scale)`, with BOTH drawImage rectangles in
- *  canvas (device) pixels: the destination rect is given at the source
- *  rect's position and renders flipped below the line. The scene's `scale`
- *  transform is restored before returning. Only the band
- *  `[horizon - (cssH - horizon), horizon]` (clamped to ≥ 0) is mirrored;
- *  nothing draws when less than `REFLECT_MIN_BELOW` px remain below the
- *  horizon. The source band is the region above the horizon, which this
- *  step never writes to, so the self-copy is safe. */
+ *  the pixels in the original direction), so during the strip loop the
+ *  transform is set to the device-pixel mirror about the horizon,
+ *  `setTransform(1, 0, 0, -1, 0, 2 * horizon * scale)`, with BOTH
+ *  drawImage rectangles in canvas (device) pixels: the destination rect is
+ *  given at the source rect's position and renders flipped below the line.
+ *  The scene's `scale` transform is restored before returning. Only the
+ *  band `[horizon - (cssH - horizon), horizon]` (clamped to ≥ 0) is
+ *  mirrored; nothing draws when less than `REFLECT_MIN_BELOW` px remain
+ *  below the horizon. The strips read the buffer — a snapshot of the band
+ *  taken before this step draws — so they never sample pixels the
+ *  reflection itself has written. */
 function drawReflection() {
   if (!ctx || !canvas || horizon === null) return;
   const below = cssH - horizon;
@@ -875,11 +888,34 @@ function drawReflection() {
   // Band above the horizon to mirror, clamped to the canvas top.
   const bandH = Math.min(below, Math.max(0, horizon));
   if (bandH <= 0) return;
-  // The depth fade ends here; strips past it would be fully erased anyway
-  // (≤ ceil(220 / 3) = 74 drawImage calls at any viewport height).
+  // The depth fade ends here; strips past it would be fully erased anyway,
+  // and REFLECT_MAX_STRIPS caps the strip count at any viewport height.
   const fadeEnd = Math.min(REFLECT_FADE_MAX, below * REFLECT_FADE_RATIO);
-  const stripCount = Math.ceil(Math.min(bandH, fadeEnd) / REFLECT_STRIP);
+  const span = Math.min(bandH, fadeEnd);
+  // Strip height: `REFLECT_STRIP`, grown only so the strip count stays at
+  // or below `REFLECT_MAX_STRIPS`.
+  const stripH = Math.max(REFLECT_STRIP, Math.ceil(span / REFLECT_MAX_STRIPS));
+  const stripCount = Math.ceil(span / stripH);
   const t = reduced ? 0 : performance.now();
+  // One canvas -> buffer copy per frame, BEFORE the globalAlpha /
+  // mirror-transform changes below: the band above the horizon in device
+  // px, identity transform on reflectCtx. The strips draw FROM the buffer,
+  // so the canvas is never copied onto itself.
+  if (!reflectBuf || !reflectCtx) {
+    reflectBuf = document.createElement('canvas');
+    reflectCtx = reflectBuf.getContext('2d');
+  }
+  if (!reflectBuf || !reflectCtx) return;
+  const bufW = Math.max(1, Math.round(cssW * scale));
+  const bufH = Math.max(1, Math.round(bandH * scale));
+  if (reflectBuf.width !== bufW || reflectBuf.height !== bufH) {
+    // Assigning width/height clears the buffer (and resets its state).
+    reflectBuf.width = bufW;
+    reflectBuf.height = bufH;
+  } else {
+    reflectCtx.clearRect(0, 0, bufW, bufH);
+  }
+  reflectCtx.drawImage(canvas, 0, (horizon - bandH) * scale, bufW, bufH, 0, 0, bufW, bufH);
   ctx.globalAlpha = document.documentElement.classList.contains('dark')
     ? REFLECT_ALPHA_DARK
     : REFLECT_ALPHA_LIGHT;
@@ -887,19 +923,30 @@ function drawReflection() {
   // 2 * horizon * scale - y).
   ctx.setTransform(1, 0, 0, -1, 0, 2 * horizon * scale);
   for (let k = 0; k < stripCount; k++) {
-    const d0 = k * REFLECT_STRIP;
-    const d1 = Math.min(d0 + REFLECT_STRIP, bandH);
+    const d0 = k * stripH;
+    const d1 = Math.min(d0 + stripH, bandH);
     // Depth of the strip's middle, used for the ripple phase and shift.
     const d = (d0 + d1) / 2;
     const shift =
       Math.sin(d * REFLECT_RIPPLE_FREQ + t * REFLECT_RIPPLE_TIME) *
       (REFLECT_RIPPLE_BASE + d * REFLECT_RIPPLE_GROWTH);
-    const sy = (horizon - d1) * scale;
     const sh = (d1 - d0) * scale;
-    // Source: the strip's rows above the horizon (canvas px). Destination:
-    // the same rect, shifted sideways — under the mirror transform it
-    // renders flipped at depth [d0, d1] below the line.
-    ctx.drawImage(canvas, 0, sy, cssW * scale, sh, shift * scale, sy, cssW * scale, sh);
+    // Source: the strip's rows in the buffer — depth [d0, d1] below the
+    // horizon maps to buffer rows [(bandH - d1) * scale, (bandH - d0) *
+    // scale]. Destination: the same rows at the horizon, shifted sideways
+    // — under the mirror transform it renders flipped at depth [d0, d1]
+    // below the line.
+    ctx.drawImage(
+      reflectBuf,
+      0,
+      (bandH - d1) * scale,
+      bufW,
+      sh,
+      shift * scale,
+      (horizon - d1) * scale,
+      bufW,
+      sh
+    );
   }
   // Restore the scene transform, then fade the reflection out with depth:
   // destination-out from transparent at the horizon to fully erased at
