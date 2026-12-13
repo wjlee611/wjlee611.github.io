@@ -98,9 +98,9 @@ interface Targets {
   fps: number;
   /** Internal resolution multiplier on top of dpr. */
   res: number;
-  /** Gaussian blur in CSS pixels, written to the canvas every frame. */
+  /** Gaussian blur in CSS pixels, written to the canvas inline style. */
   blur: number;
-  /** Canvas opacity (0–1), written to the canvas every frame. */
+  /** Canvas opacity (0–1), written to the canvas inline style. */
   alpha: number;
 }
 
@@ -213,6 +213,11 @@ const REFLECT_RIPPLE_GROWTH = 0.012;
 const REFLECT_FADE_MAX = Infinity;
 /** Depth fade end as a fraction of the space below the horizon. */
 const REFLECT_FADE_RATIO = 1;
+/** Touch devices: cap device px per CSS px; 1px line art looks the same,
+ *  ~44% fewer pixels than 2x. */
+const MAX_SCALE_COARSE = 1.5;
+/** Alpha quantisation: 1/32 steps, so same-alpha primitives share one path. */
+const ALPHA_LEVELS = 32;
 const TAU = Math.PI * 2;
 // The old time-based rotation rates, kept ONLY for the one-time initial
 // orientation conversion (`initialQuaternion()`): the running rotation is
@@ -263,13 +268,22 @@ let monoFont = 'ui-monospace, SFMono-Regular, Menlo, monospace';
 
 // --- canvas ----------------------------------------------------------------
 
-let scale = 1; // device pixels per CSS pixel (dpr × resolution factor)
+let scale = 1; // device px per CSS px (dpr × resolution factor, capped on touch)
 let cssW = 0;
 let cssH = 0;
+/** Canvas viewport position (CSS px), cached from the canvas' viewport
+ *  rect in `handleResize()` / `initScene()` — pointer events must not
+ *  force a layout read on every event. */
+let canvasLeft = 0;
+let canvasTop = 0;
+/** Last-written canvas inline styles; `draw()` skips unchanged writes. */
+let lastFilter = '';
+let lastOpacity = '';
 
 // --- animation loop ----------------------------------------------------------
 
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const coarsePointer = window.matchMedia('(pointer: coarse)');
 let reduced = reduceMotion.matches;
 let running = false;
 let rafId = 0;
@@ -291,6 +305,10 @@ let proj: Projected[] = [];
 
 /** Labelled vertices: index → node. Replaced wholesale by `scene:nodes`. */
 const nodes = new Map<number, SceneNode>();
+/** Per-vertex label cache: upper-cased text + measured width (see
+ *  `drawLabels`). Cleared when `scene:nodes` replaces the node set or
+ *  `clearConstellation()` runs. */
+const labelCache = new Map<number, { text: string; width: number }>();
 let selected: number | null = null;
 const highlighted = new Set<number>();
 let anchor: { x: number; y: number } | null = null;
@@ -535,6 +553,7 @@ function applyState(snap: boolean) {
  *  the new page is not the portfolio. */
 function clearConstellation() {
   nodes.clear();
+  labelCache.clear();
   highlighted.clear();
   selected = null;
   anchor = null;
@@ -553,7 +572,7 @@ function clearConstellation() {
  * (`astro:after-swap`). The canvas and the animation loop persist, so the
  * shape simply glides — the existing lerp in `loop()` moves `m`, `R`, `cx`
  * and `cy` (plus `blur` and `alpha`, which `draw()` writes to the canvas
- * inline each frame) to the new page's targets, with no snap and no CSS
+ * inline) to the new page's targets, with no snap and no CSS
  * transition to cancel. `applyState` writes the new `data-scene` (other
  * code may read it) while the canvas stays alive. */
 export function syncScenePage() {
@@ -565,11 +584,14 @@ export function syncScenePage() {
 function resizeCanvas() {
   if (!canvas) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const w = Math.max(1, Math.round(cssW * dpr * targets.res));
-  const h = Math.max(1, Math.round(cssH * dpr * targets.res));
+  // Touch devices: cap device px per CSS px (see MAX_SCALE_COARSE).
+  let s = dpr * targets.res;
+  if (coarsePointer.matches) s = Math.min(s, MAX_SCALE_COARSE);
+  const w = Math.max(1, Math.round(cssW * s));
+  const h = Math.max(1, Math.round(cssH * s));
   if (canvas.width !== w) canvas.width = w;
   if (canvas.height !== h) canvas.height = h;
-  scale = dpr * targets.res;
+  scale = s;
 }
 
 // --- focus ------------------------------------------------------------------------
@@ -778,6 +800,18 @@ function redrawStill() {
 
 // --- drawing ---------------------------------------------------------------------------
 
+/** Reusable per-frame batching buckets for lines and dots (see `draw`):
+ *  index = alpha level + (accent ? ALPHA_LEVELS + 1 : 0). Reused every
+ *  frame by setting `.length = 0` — no per-frame allocation. */
+const lineBuckets: number[][] = Array.from(
+  { length: 2 * (ALPHA_LEVELS + 1) },
+  () => [],
+);
+const dotBuckets: number[][] = Array.from(
+  { length: 2 * (ALPHA_LEVELS + 1) },
+  () => [],
+);
+
 /** Depth alpha: nearer (z = -1) is brighter than farther (z = 1). */
 function depthAlpha(z: number): number {
   return 0.55 + (0.12 - 0.55) * ((z + 1) / 2);
@@ -835,11 +869,17 @@ function drawLabels() {
     }
     const alpha = depthAlpha(p.z);
     const d = vertexRadius(i, (1 - p.z) / 2) + 2;
-    const label = node.label.toUpperCase();
+    // Text + measured width are cached per vertex (the font is fixed above);
+    // a miss recomputes both.
+    let entry = labelCache.get(i);
+    if (!entry) {
+      const text = node.label.toUpperCase();
+      entry = { text, width: ctx.measureText(text).width };
+      labelCache.set(i, entry);
+    }
     // Text is drawn 3 px past the tick's end; if that run would end beyond
     // cssW - 8, flip the whole label to the left side of the vertex.
-    const flip =
-      p.x + Math.SQRT1_2 * (d + 8) + 3 + ctx.measureText(label).width > cssW - 8;
+    const flip = p.x + Math.SQRT1_2 * (d + 8) + 3 + entry.width > cssW - 8;
     const tx = flip ? -Math.SQRT1_2 : Math.SQRT1_2;
     const ty = -Math.SQRT1_2;
     ctx.strokeStyle = fgColor;
@@ -851,7 +891,7 @@ function drawLabels() {
     ctx.moveTo(p.x + tx * d, p.y + ty * d);
     ctx.lineTo(p.x + tx * (d + 8), p.y + ty * (d + 8));
     ctx.stroke();
-    ctx.fillText(label, p.x + tx * (d + 8) + (flip ? -3 : 3), p.y + ty * (d + 8));
+    ctx.fillText(entry.text, p.x + tx * (d + 8) + (flip ? -3 : 3), p.y + ty * (d + 8));
   }
 }
 
@@ -984,14 +1024,24 @@ function draw() {
 
   // Blur/opacity are driven here, not by CSS: the persisted canvas is
   // re-inserted during the swap, which cancels CSS transitions, so the
-  // loop's lerp is what glides them between page states.
-  canvas.style.filter =
-    cur.blur > 0.05 ? `blur(${cur.blur.toFixed(2)}px)` : 'none';
-  canvas.style.opacity = cur.alpha.toFixed(3);
+  // loop's lerp is what glides them between page states. The inline
+  // styles are written only when the value actually changes.
+  const filter = cur.blur > 0.05 ? `blur(${cur.blur.toFixed(2)}px)` : 'none';
+  if (filter !== lastFilter) {
+    canvas.style.filter = filter;
+    lastFilter = filter;
+  }
+  const opacity = cur.alpha.toFixed(3);
+  if (opacity !== lastOpacity) {
+    canvas.style.opacity = opacity;
+    lastOpacity = opacity;
+  }
 
   // Lines. Lines touching the hovered vertex, and lines whose both ends are
-  // highlighted, draw in the accent colour.
+  // highlighted, draw in the accent colour. Batched by (colour, quantised
+  // alpha): every same-alpha primitive shares one path and one stroke.
   ctx.lineWidth = 1;
+  for (const bucket of lineBuckets) bucket.length = 0;
   for (const line of geometry.lines) {
     const a = proj[line.i];
     const b = proj[line.j];
@@ -1001,28 +1051,54 @@ function draw() {
     const accent =
       (hovered !== null && (line.i === hovered || line.j === hovered)) ||
       (highlighted.has(line.i) && highlighted.has(line.j));
+    const level = Math.round(alpha * ALPHA_LEVELS);
+    if (level === 0) continue;
+    lineBuckets[level + (accent ? ALPHA_LEVELS + 1 : 0)].push(a.x, a.y, b.x, b.y);
+  }
+  for (let idx = 0; idx < lineBuckets.length; idx++) {
+    const bucket = lineBuckets[idx];
+    if (bucket.length === 0) continue;
+    const accent = idx >= ALPHA_LEVELS + 1;
     ctx.strokeStyle = accent ? accentColor : fgColor;
-    ctx.globalAlpha = alpha;
+    ctx.globalAlpha = (accent ? idx - (ALPHA_LEVELS + 1) : idx) / ALPHA_LEVELS;
     ctx.beginPath();
-    ctx.moveTo(a.x, a.y);
-    ctx.lineTo(b.x, b.y);
+    for (let k = 0; k < bucket.length; k += 4) {
+      ctx.moveTo(bucket[k], bucket[k + 1]);
+      ctx.lineTo(bucket[k + 2], bucket[k + 3]);
+    }
     ctx.stroke();
   }
 
-  // Points. Hovered / selected / highlighted vertices fill accent.
+  // Points. Hovered / selected / highlighted vertices fill accent. Batched
+  // by (colour, quantised alpha) like the lines: one path and one fill per
+  // bucket.
+  for (const bucket of dotBuckets) bucket.length = 0;
   for (let i = 0; i < proj.length; i++) {
     const p = proj[i];
     let alpha = depthAlpha(p.z);
     // Midpoints fade in as the sphere unfolds.
     if (i >= 12) alpha *= 0.3 + 0.7 * cur.m;
     if (alpha <= 0.004) continue;
-    ctx.fillStyle =
-      i === selected || i === hovered || highlighted.has(i)
-        ? accentColor
-        : fgColor;
-    ctx.globalAlpha = alpha;
+    const accent = i === selected || i === hovered || highlighted.has(i);
+    const level = Math.round(alpha * ALPHA_LEVELS);
+    if (level === 0) continue;
+    const r = vertexRadius(i, (1 - p.z) / 2);
+    dotBuckets[level + (accent ? ALPHA_LEVELS + 1 : 0)].push(p.x, p.y, r);
+  }
+  for (let idx = 0; idx < dotBuckets.length; idx++) {
+    const bucket = dotBuckets[idx];
+    if (bucket.length === 0) continue;
+    const accent = idx >= ALPHA_LEVELS + 1;
+    ctx.fillStyle = accent ? accentColor : fgColor;
+    ctx.globalAlpha = (accent ? idx - (ALPHA_LEVELS + 1) : idx) / ALPHA_LEVELS;
     ctx.beginPath();
-    ctx.arc(p.x, p.y, vertexRadius(i, (1 - p.z) / 2), 0, TAU);
+    for (let k = 0; k < bucket.length; k += 3) {
+      const x = bucket[k];
+      const y = bucket[k + 1];
+      const r = bucket[k + 2];
+      ctx.moveTo(x + r, y);
+      ctx.arc(x, y, r, 0, TAU);
+    }
     ctx.fill();
   }
 
@@ -1049,20 +1125,35 @@ function draw() {
     }
     pulses = pulses.filter((p) => clock - p.start < PULSE_DURATION);
     if (pulses.length > 0) {
-      ctx.save();
-      ctx.shadowBlur = 8;
-      ctx.shadowColor = accentColor;
+      // No blur shadow (expensive on mobile): each pulse draws as a soft
+      // halo (alpha 0.25, r = 6) under a solid core (alpha 1, r = 2.5),
+      // both accent-coloured. Halos batch into one path, cores into
+      // another.
       ctx.fillStyle = accentColor;
-      ctx.globalAlpha = 1;
+      ctx.globalAlpha = 0.25;
+      ctx.beginPath();
       for (const p of pulses) {
         const k = (clock - p.start) / PULSE_DURATION;
         const a = proj[p.i];
         const b = proj[p.j];
-        ctx.beginPath();
-        ctx.arc(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k, 2.5, 0, TAU);
-        ctx.fill();
+        const x = a.x + (b.x - a.x) * k;
+        const y = a.y + (b.y - a.y) * k;
+        ctx.moveTo(x + 6, y);
+        ctx.arc(x, y, 6, 0, TAU);
       }
-      ctx.restore();
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.beginPath();
+      for (const p of pulses) {
+        const k = (clock - p.start) / PULSE_DURATION;
+        const a = proj[p.i];
+        const b = proj[p.j];
+        const x = a.x + (b.x - a.x) * k;
+        const y = a.y + (b.y - a.y) * k;
+        ctx.moveTo(x + 2.5, y);
+        ctx.arc(x, y, 2.5, 0, TAU);
+      }
+      ctx.fill();
     }
   }
 
@@ -1117,12 +1208,12 @@ function draw() {
 
 // --- pointer handling -------------------------------------------------------------------
 
-/** Pointer position in canvas-relative CSS pixels. */
+/** Pointer position in canvas-relative CSS pixels, from the cached canvas
+ *  viewport position (`canvasLeft`/`canvasTop`, refreshed on resize/init). */
 function canvasPoint(event: PointerEvent): { x: number; y: number } {
-  const rect = canvas ? canvas.getBoundingClientRect() : null;
   return {
-    x: event.clientX - (rect?.left ?? 0),
-    y: event.clientY - (rect?.top ?? 0),
+    x: event.clientX - canvasLeft,
+    y: event.clientY - canvasTop,
   };
 }
 
@@ -1326,6 +1417,9 @@ function handleResize() {
   if (!canvas) return;
   cssW = canvas.clientWidth || window.innerWidth;
   cssH = canvas.clientHeight || window.innerHeight;
+  const rect = canvas.getBoundingClientRect();
+  canvasLeft = rect.left;
+  canvasTop = rect.top;
   targets = stateTargets(currentState);
   resizeCanvas();
   if (reduced) {
@@ -1350,6 +1444,9 @@ export function initScene(el: HTMLCanvasElement) {
   readFont();
   cssW = canvas.clientWidth || window.innerWidth;
   cssH = canvas.clientHeight || window.innerHeight;
+  const rect = canvas.getBoundingClientRect();
+  canvasLeft = rect.left;
+  canvasTop = rect.top;
   // First orientation: the old time-based formula evaluated once, so the
   // scene looks exactly like the previous one on the first frame.
   q = initialQuaternion();
@@ -1370,6 +1467,7 @@ export function initScene(el: HTMLCanvasElement) {
     ).detail;
     if (!detail || !Array.isArray(detail.nodes)) return;
     nodes.clear();
+    labelCache.clear();
     for (const n of detail.nodes) {
       if (!n || typeof n.vertex !== 'number' || typeof n.label !== 'string') {
         continue;
